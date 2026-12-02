@@ -56,7 +56,23 @@ const LONG = [
   "00010203-0405-0607-0809-0a0b0c0d1910",
   "0000fff0-0000-1000-8000-00805f9b34fb"
 ];
-const SERVICES = [...SHORT, ...LONG];
+const full = n => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
+const SERVICES = [...new Set([...SHORT.map(full), ...LONG])];
+const errText = e => {
+  if (!e) return 'unknown error';
+  if (typeof e === 'string') return e;
+  return [e.name, e.message].filter(Boolean).join(': ') || JSON.stringify(e) || String(e);
+};
+async function pickDevice() {
+  try {
+    return await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+  } catch (e) {
+    const t = errText(e);
+    if (/cancel/i.test(t)) throw e;
+    log('First try failed (' + t + '), trying simpler scan…');
+    return await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+  }
+}
 
 const out = document.getElementById('out');
 const scanBtn = document.getElementById('scan');
@@ -76,7 +92,7 @@ function hex(dv) {
 scanBtn.onclick = async () => {
   text = ''; out.textContent = ''; copyBtn.hidden = true;
   try {
-    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+    const dev = await pickDevice();
     log('Name: ' + (dev.name || '(no name)'));
     log('ID:   ' + dev.id);
     log('Connecting…');
@@ -101,8 +117,10 @@ scanBtn.onclick = async () => {
     log('Done. Screenshot this and send it to Claude.');
     copyBtn.hidden = false;
   } catch (e) {
-    log('Stopped: ' + e.message);
-    if (/cancel/i.test(e.message)) log('(You closed the device list. Tap Scan to try again.)');
+    const t = errText(e);
+    log('Stopped: ' + t);
+    if (/cancel/i.test(t)) log('(You closed the device list. Tap Scan to try again.)');
+    log('Browser: ' + navigator.userAgent);
   }
 };
 
