@@ -110,6 +110,7 @@
     <span style="font-size:15px">Lights aren't connected</span>
     <button class="pill redbtn" id="connectBtn">Connect</button>
   </div>
+  <button id="connectAll" class="hidden" style="background:none;color:var(--dim);font-size:14px;text-decoration:underline;padding:0;margin-top:-6px;align-self:flex-start">Can't find the lights? Show all Bluetooth devices</button>
 
   <div class="col">
     <h2>Favorites</h2>
@@ -261,7 +262,7 @@ async function attach(d) {
   nt.addEventListener('characteristicvaluechanged', onReply);
   await nt.startNotifications();          // must be on before writes for this family
   wr = await svc.getCharacteristic(WR);
-  setStatus('ok', 'Connected');
+  setStatus('ok', 'Connected'); $('connectAll').classList.add('hidden');
   send([0x81, 0x8a, 0x8b, 0x96]);          // ask for state (reply handled in onReply)
   if (pending) { const p = pending; pending = null; send(p); }
 }
@@ -276,7 +277,7 @@ function onReply(ev) {
   const i = b.indexOf(0xea);
   if (i >= 0 && b[i + 1] === 0x81 && b.length > i + 8) { S.on = b[i + 6] === 0x23; renderPower(); }
 }
-async function connect(userTap) {
+async function connect(userTap, showAll) {
   if (!navigator.bluetooth) { if (userTap) toast("Open this page in Bluefy to control the lights", 4000); return; }
   if (connecting) return; connecting = true;
   try {
@@ -286,10 +287,13 @@ async function connect(userTap) {
     }
     if (!userTap) { setStatus('', 'Not connected'); return; }
     setStatus('busy', 'Pick your lights…');
-    const d = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'IOTBT' }], optionalServices: [SVC] });
+    const d = await navigator.bluetooth.requestDevice(showAll
+      ? { acceptAllDevices: true, optionalServices: [SVC] }
+      : { filters: [{ namePrefix: 'IOTBT' }, { services: [SVC] }], optionalServices: [SVC] });
     await attach(d);
   } catch (e) {
     setStatus('', 'Not connected');
+    $('connectAll').classList.remove('hidden');
     const t = (e && (e.message || e.name)) || String(e);
     if (!/cancel/i.test(t)) toast("Couldn't connect. Close the Aurelux app and try again.", 4000);
   } finally { connecting = false; }
@@ -397,6 +401,7 @@ function renderAll() { renderPower(); renderFavs(); renderSwatches(); renderEffe
 
 $('power').onclick = () => { stopStreams(); S.on = !S.on; L.power(S.on); renderPower(); };
 $('connectBtn').onclick = () => connect(true);
+$('connectAll').onclick = () => connect(true, true);
 let sliderT;
 $('bri').oninput = e => { S.bright = +e.target.value; $('briV').textContent = S.bright + '%'; clearTimeout(sliderT); sliderT = setTimeout(() => { applyCurrent(); save(); }, 120); };
 $('spd').oninput = e => { S.speed = +e.target.value; $('spdV').textContent = spdWord(S.speed); clearTimeout(sliderT); sliderT = setTimeout(() => { if (S.effect !== 'Steady') applyCurrent(); save(); }, 150); };
@@ -618,7 +623,16 @@ if (/[?&]welcome/.test(location.search)) store.set('welcomed', false);
 go(store.get('welcomed', false) ? 'main' : 'welcome');
 buildGarland();
 connect(false);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !wr && dev) attach(dev).catch(() => {}); });
+let releaseT;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    // Free the lights 30 s after leaving the app (unless a show/music/fire is running).
+    releaseT = setTimeout(() => { if (!stream && dev && dev.gatt.connected) { dropCount = 99; dev.gatt.disconnect(); } }, 30000);
+  } else {
+    clearTimeout(releaseT); dropCount = 0;
+    if (!wr && dev) attach(dev).catch(() => setStatus('', 'Not connected'));
+  }
+});
 </script>
 </body>
 </html>
