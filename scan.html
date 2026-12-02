@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Lights Scanner</title>
+<style>
+  :root { --bg:#0d1410; --card:#16211b; --text:#eef5ef; --dim:#9db3a3; --red:#d94a3d; --green:#3fae5a; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding: max(20px, env(safe-area-inset-top)) 16px 40px; background:var(--bg); color:var(--text);
+         font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  p.sub { color: var(--dim); margin: 0 0 20px; }
+  button { width:100%; padding:16px; border:0; border-radius:14px; font-size:18px; font-weight:600;
+           color:#fff; background:var(--red); margin-bottom:12px; }
+  button.alt { background:var(--green); }
+  button:disabled { opacity:.5; }
+  .card { background:var(--card); border-radius:14px; padding:14px; margin-top:12px; }
+  .warn { border-left:4px solid var(--red); }
+  pre { white-space:pre-wrap; word-break:break-all; font: 13px/1.4 ui-monospace, Menlo, monospace; margin:0; }
+  .muted { color:var(--dim); font-size:14px; }
+</style>
+</head>
+<body>
+  <h1>🎄 Lights Scanner</h1>
+  <p class="sub">Step 1: find out what's inside the lights.</p>
+
+  <div id="nobt" class="card warn" hidden>
+    This browser can't use Bluetooth. Open this page in <b>Bluefy</b> on iPhone (or Chrome on Android).
+  </div>
+
+  <div class="card muted">
+    1. Fully close the Aurelux app (swipe it away).<br>
+    2. Stand near the lights and tap <b>Scan</b>.<br>
+    3. Pick the lights from the list (strongest / unknown name).<br>
+    4. Screenshot the results and send them to Claude.
+  </div>
+
+  <div style="margin-top:16px">
+    <button id="scan">Scan</button>
+    <button id="copy" class="alt" hidden>Copy results</button>
+  </div>
+
+  <div class="card"><pre id="out">Results will show here.</pre></div>
+
+<script>
+// Services commonly used by cheap BLE light controllers. Web Bluetooth only lets a page
+// see services it lists up front, so the list is broad.
+const SHORT = [0x1800,0x1801,0x180a,0x180f,0xfff0,0xffe0,0xffe5,0xffd0,0xffd5,0xffb0,0xff00,0xff10,
+  0xfe00,0xfe01,0xae00,0xae30,0xfee7,0xfee9,0xfeea,0xfa00,0xa950,0xffa0,0xffc0,0xfd00,0x7777,0x5833,0xfab0,0xfef5];
+const LONG = [
+  "0000ffe5-0000-1000-8000-00805f9b34fb",
+  "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+  "0000a950-0000-1000-8000-00805f9b34fb",
+  "00010203-0405-0607-0809-0a0b0c0d1910",
+  "0000fff0-0000-1000-8000-00805f9b34fb"
+];
+const full = n => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
+const SERVICES = [...new Set([...SHORT.map(full), ...LONG])];
+const errText = e => {
+  if (!e) return 'unknown error';
+  if (typeof e === 'string') return e;
+  return [e.name, e.message].filter(Boolean).join(': ') || JSON.stringify(e) || String(e);
+};
+async function pickDevice() {
+  try {
+    return await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+  } catch (e) {
+    const t = errText(e);
+    if (/cancel/i.test(t)) throw e;
+    log('First try failed (' + t + '), trying simpler scan…');
+    return await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+  }
+}
+
+const out = document.getElementById('out');
+const scanBtn = document.getElementById('scan');
+const copyBtn = document.getElementById('copy');
+let text = '';
+const log = s => { text += s + '\n'; out.textContent = text; };
+
+if (!navigator.bluetooth) { document.getElementById('nobt').hidden = false; scanBtn.disabled = true; }
+
+function props(p) {
+  return ['read','write','writeWithoutResponse','notify','indicate'].filter(k => p[k]).join(', ');
+}
+function hex(dv) {
+  return Array.from(new Uint8Array(dv.buffer)).map(b => b.toString(16).padStart(2,'0')).join(' ');
+}
+
+scanBtn.onclick = async () => {
+  text = ''; out.textContent = ''; copyBtn.hidden = true;
+  try {
+    const dev = await pickDevice();
+    log('Name: ' + (dev.name || '(no name)'));
+    log('ID:   ' + dev.id);
+    log('Connecting…');
+    const gatt = await dev.gatt.connect();
+    const services = await gatt.getPrimaryServices();
+    log('Connected. Services: ' + services.length + '\n');
+    for (const s of services) {
+      log('SERVICE ' + s.uuid);
+      let chars = [];
+      try { chars = await s.getCharacteristics(); } catch (e) { log('  (could not list: ' + e.message + ')'); }
+      for (const c of chars) {
+        let line = '  char ' + c.uuid + '  [' + props(c.properties) + ']';
+        if (c.properties.read) {
+          try { line += '\n       value: ' + hex(await c.readValue()); } catch (e) {}
+        }
+        log(line);
+      }
+      log('');
+    }
+    if (!services.length) log('No services visible. Send this screenshot anyway — the name alone may be enough.');
+    gatt.disconnect();
+    log('Done. Screenshot this and send it to Claude.');
+    copyBtn.hidden = false;
+  } catch (e) {
+    const t = errText(e);
+    log('Stopped: ' + t);
+    if (/cancel/i.test(t)) log('(You closed the device list. Tap Scan to try again.)');
+    log('Browser: ' + navigator.userAgent);
+  }
+};
+
+copyBtn.onclick = async () => {
+  try { await navigator.clipboard.writeText(text); copyBtn.textContent = 'Copied ✓'; }
+  catch { copyBtn.textContent = 'Copy failed — screenshot instead'; }
+};
+</script>
+</body>
+</html>
