@@ -243,7 +243,8 @@ function setStatus(kind, text) { $('dot').className = 'dot ' + (kind || ''); $('
 function frame(payload) { seq = (seq + 1) & 0xff; const n = payload.length; return new Uint8Array([0, seq, 0x80, 0, 0, n, n + 1, 0x0b, ...payload]); }
 // Latest-wins queue: fast streams (music, fire) never pile up.
 async function send(payload) {
-  if (!wr) { pending = payload; if (!connecting) toast('Tap Connect first'); return false; }
+  // Not connected: any tap on a control connects first, then runs that command.
+  if (!wr) { pending = payload; if (!connecting) connect(true); return false; }
   if (busy) { pending = payload; return true; }
   busy = true;
   try { const f = frame(payload); wr.writeValueWithoutResponse ? await wr.writeValueWithoutResponse(f) : await wr.writeValue(f); }
