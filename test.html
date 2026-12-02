@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lights Test</title>
+<style>
+  :root { --bg:#0d1410; --card:#16211b; --text:#eef5ef; --dim:#9db3a3; --red:#d94a3d; --green:#3fae5a; --gold:#e8b65a; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:max(20px, env(safe-area-inset-top)) 16px 40px; background:var(--bg); color:var(--text);
+         font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  h1 { font-size:24px; margin:0 0 4px; } p.sub { color:var(--dim); margin:0 0 16px; }
+  button { padding:14px; border:0; border-radius:14px; font-size:16px; font-weight:600; color:#fff; background:#2b3a31; }
+  button:disabled { opacity:.4; }
+  .grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin:10px 0; }
+  .wide { width:100%; }
+  .card { background:var(--card); border-radius:14px; padding:14px; margin-top:12px; }
+  pre { white-space:pre-wrap; word-break:break-all; font:12px/1.4 ui-monospace, Menlo, monospace; margin:0; max-height:260px; overflow:auto; }
+  input[type=text] { width:100%; padding:12px; border-radius:10px; border:0; background:#0b110e; color:var(--text); font:14px ui-monospace, Menlo, monospace; }
+  label { color:var(--dim); font-size:14px; }
+</style>
+</head>
+<body>
+  <h1>Lights Test</h1>
+  <p class="sub">Step 2: check which commands the lights understand. Close the Aurelux app first.</p>
+
+  <button id="connect" class="wide" style="background:var(--red)">Connect to lights</button>
+  <div id="status" class="card" style="margin-top:10px">Not connected</div>
+
+  <div class="card">
+    <label>Power</label>
+    <div class="grid">
+      <button data-cmd="on" style="background:var(--green)">On</button>
+      <button data-cmd="off">Off</button>
+    </div>
+    <label>Color (watch the lights after each tap)</label>
+    <div class="grid">
+      <button data-cmd="red" style="background:#b83a30">Red</button>
+      <button data-cmd="green" style="background:#2f8a46">Green</button>
+      <button data-cmd="blue" style="background:#3a6fc4">Blue</button>
+      <button data-cmd="warm" style="background:#b8862c">Warm white</button>
+    </div>
+    <div class="grid">
+      <button data-cmd="dim">Brightness 20%</button>
+      <button data-cmd="bright">Brightness 100%</button>
+    </div>
+    <button data-cmd="query" class="wide">Ask lights for status</button>
+  </div>
+
+  <div class="card">
+    <label>Raw command (hex, inner bytes; for Claude's experiments)</label>
+    <input id="raw" type="text" placeholder="e.g. 71 23 0f a3">
+    <div class="grid">
+      <button id="sendCmd">Send as command</button>
+      <button id="sendQuery">Send as query</button>
+    </div>
+  </div>
+
+  <div class="card"><pre id="log">Log shows here. Screenshot it for Claude.</pre></div>
+
+<script>
+// Zengge / IOTBT family (per the open-source lednetwf_ble project):
+// service FFFF, write FF01, notify FF02.
+// Packet: 00 <seq> 80 00 00 <len> <len+1> <kind> <inner...>   kind 0x0b = command, 0x0a = query
+const SVC = '0000ffff-0000-1000-8000-00805f9b34fb';
+const WR  = '0000ff01-0000-1000-8000-00805f9b34fb';
+const NT  = '0000ff02-0000-1000-8000-00805f9b34fb';
+let dev, wr, seq = 0, hue = 0;
+
+const logEl = document.getElementById('log');
+const statusEl = document.getElementById('status');
+let lines = [];
+const log = s => { lines.unshift(new Date().toLocaleTimeString() + '  ' + s); lines = lines.slice(0, 80); logEl.textContent = lines.join('\n'); };
+const hex = a => Array.from(a).map(b => b.toString(16).padStart(2, '0')).join(' ');
+const errText = e => !e ? 'unknown' : typeof e === 'string' ? e : ([e.name, e.message].filter(Boolean).join(': ') || String(e));
+
+function wrap(inner, kind) {
+  seq = (seq + 1) & 0xff;
+  const len = inner.length;
+  return new Uint8Array([0x00, seq, 0x80, 0x00, 0x00, len, len + 1, kind, ...inner]);
+}
+// Colour as hue/saturation/value: hue 0-360 is sent halved, sat and val 0-100.
+const color = (h, s, v) => [0x3b, 0xa1, Math.round(h / 2), s, v, 0, 0, 0, 0, 0, 0, 0, 0];
+
+const CMDS = {
+  on:     () => [[0x71, 0x23, 0x0f, 0xa3], 0x0b],
+  off:    () => [[0x71, 0x24, 0x0f, 0xa4], 0x0b],
+  red:    () => { hue = 0;   return [color(0, 100, 100), 0x0b]; },
+  green:  () => { hue = 120; return [color(120, 100, 100), 0x0b]; },
+  blue:   () => { hue = 240; return [color(240, 100, 100), 0x0b]; },
+  warm:   () => { hue = 35;  return [color(35, 55, 100), 0x0b]; },
+  dim:    () => [color(hue, hue === 35 ? 55 : 100, 20), 0x0b],
+  bright: () => [color(hue, hue === 35 ? 55 : 100, 100), 0x0b],
+  query:  () => [[0x81, 0x8a, 0x8b, 0x96], 0x0a],
+};
+
+async function send(inner, kind) {
+  if (!wr) { log('Not connected yet'); return; }
+  const pkt = wrap(inner, kind);
+  try {
+    if (wr.writeValueWithoutResponse) await wr.writeValueWithoutResponse(pkt);
+    else await wr.writeValue(pkt);
+    log('SENT ' + hex(pkt));
+  } catch (e) { log('Send failed: ' + errText(e)); }
+}
+
+document.getElementById('connect').onclick = async () => {
+  try {
+    statusEl.textContent = 'Pick IOTBTB82 from the list…';
+    try {
+      dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'IOTBT' }], optionalServices: [SVC] });
+    } catch (e) {
+      if (/cancel/i.test(errText(e))) throw e;
+      log('Name filter failed (' + errText(e) + '), showing all devices');
+      dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SVC] });
+    }
+    statusEl.textContent = 'Connecting to ' + dev.name + '…';
+    dev.addEventListener('gattserverdisconnected', () => { statusEl.textContent = 'Disconnected. Tap Connect again.'; wr = null; });
+    const gatt = await dev.gatt.connect();
+    const svc = await gatt.getPrimaryService(SVC);
+    const nt = await svc.getCharacteristic(NT);
+    nt.addEventListener('characteristicvaluechanged', ev => log('REPLY ' + hex(new Uint8Array(ev.target.value.buffer))));
+    await nt.startNotifications();   // must be on before writes for this family
+    wr = await svc.getCharacteristic(WR);
+    statusEl.textContent = 'Connected to ' + dev.name + '. Try the buttons.';
+    log('Connected, notifications on');
+    send(...CMDS.query());
+  } catch (e) {
+    statusEl.textContent = 'Connect failed: ' + errText(e);
+    log('Connect failed: ' + errText(e));
+  }
+};
+
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => send(...CMDS[b.dataset.cmd]()));
+
+const parseRaw = () => document.getElementById('raw').value.trim().split(/[\s,]+/).filter(Boolean).map(x => parseInt(x, 16) & 0xff);
+document.getElementById('sendCmd').onclick = () => send(parseRaw(), 0x0b);
+document.getElementById('sendQuery').onclick = () => send(parseRaw(), 0x0a);
+
+if (!navigator.bluetooth) statusEl.textContent = "This browser can't use Bluetooth. Open this page in Bluefy.";
+</script>
+</body>
+</html>
