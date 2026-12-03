@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lights Beta">
+<meta name="theme-color" content="#0f2219">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>Lights Beta</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=Outfit:wght@400;500;600;700&display=swap">
+<style>
+  :root{--text:#f4efe4;--dim:#b9cbbd;--gold:#e8b65a;--amber:#ffb547;--red:#c8443a;--card:rgba(255,255,255,0.06);--chip:rgba(255,255,255,0.08)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;min-height:100%;background:#0b1a13}
+  body{color:var(--text);font-family:Outfit,system-ui,sans-serif;background:radial-gradient(120% 60% at 50% 0%,#1d4030 0%,#0f2219 60%,#0b1a13 100%) fixed;-webkit-user-select:none;user-select:none}
+  button,a.btn{font-family:inherit;cursor:pointer;border:0;color:var(--text);text-decoration:none}
+  .screen{display:none;max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 28px);flex-direction:column;gap:16px;min-height:100vh}
+  .screen.on{display:flex}
+  h1{margin:0;font-family:Fraunces,Georgia,serif;font-weight:700;letter-spacing:-.5px}
+  h2{margin:0;font-size:13px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim)}
+  .row{display:flex;align-items:center;gap:10px}
+  .between{justify-content:space-between}
+  .col{display:flex;flex-direction:column;gap:10px}
+  .card{background:var(--card);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .pill{height:44px;padding:0 16px;border-radius:22px;background:var(--chip);display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600}
+  .round{width:44px;height:44px;border-radius:22px;background:var(--chip);display:flex;align-items:center;justify-content:center}
+  .power{width:64px;height:64px;border-radius:32px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.1);color:var(--dim);transition:.25s}
+  .power.lit{background:var(--gold);color:#1a1205;box-shadow:0 0 24px rgba(232,182,90,.55)}
+  .status{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
+  .dot{width:8px;height:8px;border-radius:4px;background:#8a8a8a}
+  .dot.ok{background:#6fd08c}.dot.busy{background:var(--gold);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.3}}
+  .fav{height:84px;border-radius:18px;border:2px solid transparent;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left}
+  .fav.sel{border-color:var(--gold);background:rgba(232,182,90,.16)}
+  .fav .name{font-size:17px;font-weight:600}
+  .bulbs{display:flex;gap:5px}.bulbs span{width:12px;height:12px;border-radius:6px}
+  .swatches{display:flex;justify-content:space-between}
+  .sw{width:40px;height:40px;border-radius:20px;border:3px solid rgba(255,255,255,.12);padding:0}
+  .sw.sel{border-color:var(--text)}
+  label.slider{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--dim)}
+  label.slider span{display:flex;justify-content:space-between}label.slider b{color:var(--text);font-weight:500}
+  input[type=range]{width:100%;accent-color:var(--gold);height:28px;margin:0}
+  .chips{display:flex;gap:8px}
+  .chip{flex:1;height:44px;border-radius:22px;background:var(--chip);color:#e4ddd0;font-size:15px;font-weight:600}
+  .chip.sel{background:var(--red);color:#fff}
+  .toggle{width:56px;height:32px;border-radius:16px;padding:3px;background:rgba(255,255,255,.18);display:flex;flex:none;transition:.2s}
+  .toggle span{width:26px;height:26px;border-radius:13px;background:var(--text)}
+  .toggle.on{background:#3fae5a;justify-content:flex-end}
+  .t{font-size:17px;font-weight:600}.s{font-size:13px;color:var(--dim)}
+  .tile{min-height:104px;border-radius:18px;border:2px solid transparent;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;gap:8px}
+  .tile.sel{border-color:var(--gold);background:rgba(232,182,90,.16)}
+  .cta{height:52px;border-radius:16px;background:var(--gold);color:#1a1205;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+  .redbtn{background:var(--red);color:#fff}
+  .song{height:44px;border-radius:14px;border:2px solid transparent;background:rgba(0,0,0,.22);font-size:14px;font-weight:600}
+  .song.sel{border-color:var(--gold)}
+  .scene{height:52px;border-radius:14px;background:var(--card);font-size:15px;font-weight:500;text-align:left;padding:0 14px}
+  .scene.sel{background:rgba(232,182,90,.2);outline:2px solid var(--gold)}
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%) translateY(20px);background:#22382c;color:var(--text);padding:12px 18px;border-radius:14px;font-size:15px;opacity:0;transition:.3s;pointer-events:none;max-width:90vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+  .toast.on{opacity:1;transform:translateX(-50%)}
+  .connect-banner{background:rgba(200,68,58,.18);border:1px solid rgba(200,68,58,.5);border-radius:16px;padding:12px 14px;display:none;align-items:center;justify-content:space-between;gap:10px}
+  .connect-banner.on{display:flex}
+  /* welcome */
+  #welcome{justify-content:space-between;padding-top:0;overflow:hidden;background:radial-gradient(90% 55% at 50% 42%,#2a3d22 0%,#12261b 55%,#0a1711 100%);max-width:none}
+  .garland{position:relative;height:160px;width:100%;max-width:420px;margin:0 auto}
+  .garland span{position:absolute;width:14px;height:20px;border-radius:7px 7px 9px 9px;background:#3a4a3e;transition:background .4s, box-shadow .4s}
+  .garland.lit span{animation:tw var(--d) ease-in-out var(--dl) infinite}
+  @keyframes tw{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
+  @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .hidden{display:none!important}
+  video#cam{width:100%;border-radius:16px;background:#000;aspect-ratio:4/3;object-fit:cover}
+</style>
+</head>
+<body>
+
+<!-- ===================== WELCOME ===================== -->
+<section id="welcome" class="screen">
+  <div class="garland" id="garland" aria-hidden="true"></div>
+  <div class="col" style="align-items:center;text-align:center;gap:6px;padding:0 8px">
+    <span style="font-family:Fraunces,Georgia,serif;font-style:italic;font-size:22px;font-weight:500;color:#e8d9b8">Merry Christmas,</span>
+    <h1 style="font-size:84px;line-height:1;color:var(--amber);text-shadow:0 0 36px rgba(255,181,71,.55)">Amber</h1>
+    <p id="wDark" style="margin:14px 0 0;font-size:17px;line-height:1.45;color:#c9d3c8">Someone made you something.<br>Tap the button when you're ready.</p>
+    <p id="wLit" class="hidden" style="margin:14px 0 0;font-size:17px;line-height:1.45;color:#e4ddd0;animation:rise .6s ease-out both">Look outside. These are yours now.<br>Your warm twinkle, <b style="color:var(--amber)">Warm Glow</b>, is saved at the top.</p>
+  </div>
+  <div class="col" style="gap:12px">
+    <button id="lightUp" style="height:64px;border-radius:32px;background:var(--amber);color:#1f1305;font-size:20px;font-weight:700;box-shadow:0 0 40px rgba(255,181,71,.5)">Light up the house</button>
+    <button id="openLights" class="hidden" style="height:64px;border-radius:32px;background:rgba(255,255,255,.1);font-size:18px;font-weight:600">Open my lights</button>
+    <span style="text-align:center;font-size:13px;color:#8fa596">Love, Ryan</span>
+  </div>
+</section>
+
+<!-- ===================== MAIN ===================== -->
+<section id="main" class="screen">
+  <div class="row between">
+    <div class="col" style="gap:2px">
+      <h1 style="font-size:30px">Lights <span style="font-size:14px;color:var(--gold);vertical-align:middle">BETA</span></h1>
+      <div class="status"><span class="dot" id="dot"></span><span id="statusText">Not connected</span></div>
+      <span id="sleeps" style="font-size:13px;color:var(--gold);font-weight:500"></span>
+    </div>
+    <div class="row">
+      <button class="pill" data-go="extras"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 18.5 12 15.6 7 18.5l1.4-5.7L4 9l5.8-.7z"/></svg>Extras</button>
+      <button class="power" id="power" aria-label="Turn lights on or off"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+    </div>
+  </div>
+
+  <div class="connect-banner" id="banner">
+    <span style="font-size:15px">Lights aren't connected</span>
+    <button class="pill redbtn" id="connectBtn">Connect</button>
+  </div>
+  <button id="connectAll" class="hidden" style="background:none;color:var(--dim);font-size:14px;text-decoration:underline;padding:0;margin-top:-6px;align-self:flex-start">Can't find the lights? Show all Bluetooth devices</button>
+
+  <div class="col">
+    <h2>Favorites</h2>
+    <div class="grid2" id="favs"></div>
+  </div>
+
+  <div class="card">
+    <div class="col" style="gap:8px">
+      <span style="font-size:14px;color:var(--dim)">Color</span>
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <label class="slider"><span>Brightness<b id="briV">80%</b></span><input id="bri" type="range" min="5" max="100" value="80"></label>
+    <label class="slider"><span>Effect speed<b id="spdV">Slow</b></span><input id="spd" type="range" min="1" max="100" value="25"></label>
+  </div>
+
+  <div class="col">
+    <h2>Effect</h2>
+    <div class="chips" id="effects"></div>
+  </div>
+</section>
+
+<!-- ===================== EXTRAS ===================== -->
+<section id="extras" class="screen">
+  <div class="row">
+    <button class="round" data-go="main" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 style="font-size:28px;flex:1">Extras</h1>
+    <button class="pill redbtn" data-go="magic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8l1.4 1.4M17.8 6.2l1.4-1.4M12.2 6.2L10.8 4.8"/><path d="M15 9L3 21"/></svg>Magic</button>
+  </div>
+
+  <div class="card">
+    <div class="row between">
+      <div class="col" style="gap:2px"><span class="t">Dance to music</span><span class="s">Lights pulse to whatever's playing nearby</span></div>
+      <button class="toggle" id="musicT" aria-label="Music mode"><span></span></button>
+    </div>
+    <label class="slider"><span>Sensitivity<b></b></span><input id="sens" type="range" min="1" max="100" value="60"></label>
+  </div>
+
+  <div class="card">
+    <div class="col" style="gap:2px"><span class="t">Make a favorite</span><span class="s">Pick up to 4 colors, then save it to the main screen</span></div>
+    <div class="swatches" id="mkSw"></div>
+    <div class="row">
+      <div class="row" style="flex:1;height:44px;border-radius:14px;background:rgba(0,0,0,.25);padding:0 12px;gap:8px" id="mkPrev"></div>
+      <button class="pill redbtn" id="mkSave" style="border-radius:14px">Save</button>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <button class="pill" style="height:56px;border-radius:18px;background:var(--card)" id="surprise"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>Surprise me</button>
+    <button class="pill" style="height:56px;border-radius:18px;background:var(--card)" id="party"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Party mode</button>
+  </div>
+
+  <div class="col">
+    <h2>All scenes</h2>
+    <div class="grid2" id="scenes"></div>
+  </div>
+</section>
+
+<!-- ===================== MAGIC ===================== -->
+<section id="magic" class="screen">
+  <div class="row">
+    <button class="round" data-go="extras" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 style="font-size:28px">Magic</h1>
+  </div>
+
+  <div class="card" style="background:linear-gradient(160deg,rgba(200,68,58,.35),rgba(200,68,58,.08));border:1px solid rgba(232,182,90,.35)">
+    <div class="col" style="gap:2px">
+      <span style="font-family:Fraunces,Georgia,serif;font-size:22px;font-weight:700">Light show</span>
+      <span style="font-size:13px;color:#e4d6c8">Your phone plays a carol and the lights dance along to every note</span>
+    </div>
+    <div class="grid2" id="songs"></div>
+    <button class="cta" id="showBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="showIcon" d="M7 4l13 8-13 8z"/></svg><span id="showText">Start the show</span></button>
+  </div>
+
+  <div class="grid2">
+    <button class="tile" id="tCam"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span class="col" style="gap:2px"><span style="font-size:16px;font-weight:600">Match a color</span><span style="font-size:12px;color:var(--dim)">Aim the camera at an ornament</span></span></button>
+    <button class="tile" id="tShake"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v18H7zM3 8v8M21 8v8"/></svg><span class="col" style="gap:2px"><span style="font-size:16px;font-weight:600">Shake to sparkle</span><span style="font-size:12px;color:var(--dim)">Shake the phone for a burst</span></span></button>
+    <button class="tile" id="tElf"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 18.5 12 15.6 7 18.5l1.4-5.7L4 9l5.8-.7z"/></svg><span class="col" style="gap:2px"><span style="font-size:16px;font-weight:600">Elf button</span><span style="font-size:12px;color:var(--dim)">Hold it, then let go</span></span></button>
+    <button class="tile" id="tFire"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c4 0 7-2.7 7-6.5C19 10 14 8 15 3c-3 1.5-6 5-6 8-1-1-1.5-2.5-1.5-4C5.5 9 5 12 5 14.5 5 18.3 8 21 12 21z"/></svg><span class="col" style="gap:2px"><span style="font-size:16px;font-weight:600">Fireplace glow</span><span style="font-size:12px;color:var(--dim)">Warm flicker for movie night</span></span></button>
+  </div>
+
+  <div class="card hidden" id="camCard">
+    <video id="cam" playsinline muted></video>
+    <div class="row"><button class="cta" style="flex:1" id="camGrab">Use this color</button><button class="pill" id="camClose">Close</button></div>
+  </div>
+
+  <div class="card" style="flex-direction:row;align-items:center;padding:12px 16px">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>
+    <span style="font-size:14px;color:#e4ddd0">Midnight show on Christmas Eve (keep this page open)</span>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   Works with three families of cheap Bluetooth lights (see DRIVERS below).
+   Zengge / IOTBT (Aurelux) commands and scene bytes come from the
+   open-source lednetwf_ble project (github.com/8none1/lednetwf_ble) and
+   were tested on these lights.
+   ============================================================ */
+const SVC='0000ffff-0000-1000-8000-00805f9b34fb', WR='0000ff01-0000-1000-8000-00805f9b34fb', NT='0000ff02-0000-1000-8000-00805f9b34fb';
+const SCENES = [["Christmas 1", "e121006402000150500000000000000300646400003c646400000000640000"], ["Christmas 2", "e12100641d000164500000000000000405646400003c646400001e646400000000640000"], ["Christmas 3", "e1210064140001646400000000000004000064000000646400003c646400001e64640000"], ["Halloween 1", "e1210064130001505000000000000002016464000087e4640000"], ["Halloween 2", "e121006416000164500000000000000396646400005a646400000e64640000"], ["Halloween 3", "e12100641d000150500000000000000402e464000087e46400003c643700003c64640000"], ["Valentine's Day", "e1210064210001644e00000000000006b0e4640000b0e4640000aecb640000aecb640000b0e4640000b0e4640000"], ["Thanksgiving", "e12100641a000164500000000000000204e46400001048640000"], ["Mother's Day", "e12100641c000150500000000000000208646400000e64640000"], ["Father's Day", "e12100641c00015050000000000000037864640000695a6400005a50640000"], ["Forest Day", "e12100641100015050000000000000043c646400001e646400000e646400005a64640000"], ["New Year", "e121006420000164500000000000000300646400000ee464000005e4640000"], ["Children's Day", "e12100641600016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["Easter", "e1210064040001645000000000000003006464000007646400000000640000"], ["Birthday", "e12100640100016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["St. Patrick's Day", "e12100642100016450000000000000063c64640000383264000000006400003c646400003850640000383c640000"], ["Pumpkin Festival", "e12100641100016450000000000000080adf64000000000000000adf64000000000000000adf64000000000000000adf6400000000000000"], ["Puppet Festival", "e121006419000164500000000000000500646400007864640000000064000000646400001e64640000"], ["Easter Eggs", "e12100641400016450000000000000043c6464000087646400001e646400000be4640000"], ["Candy Cane", "e12100640a000164500000000000000800646400001e6464000000646400001e6464000000646400001e6464000000646400001e64640000"], ["Carnival", "e12100640b00016450000000000000040064640000000064000000000000007864640000"], ["Lemon Festival", "e12100640200016450000000000000021e646400000ee4640000"], ["Beer Festival", "e1210064200001645000000000000003786464000000006400007864640000"], ["Midsummer Festival", "e12100640d0001645000000000000004006464000017e46400008764590000a564590000"], ["Meteor Shower", "e12100640b00056450007864640000011e64640000"], ["Fantasy Fireworks", "e12100640a000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Summer Wind", "e12100640e00016450000000000000035a646400003c646400001e64640000"], ["Moonlight", "e12100640e00016450000000000000020ee46400000000640000"], ["Journey to the Planet", "e121006425000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Dynamic Rhythm", "e12100640a000164500000006400000678646400003c6464000000646400005a6464000096646400001e64640000"], ["Champagne Party", "e121006411000150500000000000000600006400009664640000006464000078646400005a646400001e64640000"], ["Movie Night", "e121006419000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Astral Summit", "e12100640d00050350007264640000010000640000"], ["Star Shining", "e121006409000164500000000000000268e46400007864640000"], ["Meteoric Crest", "e12100640d000503500000006400000111e4640000"], ["Dynamic Flow Line", "e12100640d01010350000000000000035a646400003c646400001e64640000"], ["Science", "e12100641f00016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["Midnight City", "e12100642300056450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["Advertising", "e121006416000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Fireworks Festival", "e121006424000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Rainbow Water", "e12100640e00016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["Quality Stroke", "e12100640b00016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"]];
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('beta.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('beta.' + k, JSON.stringify(v)); } catch {} }
+};
+const $ = id => document.getElementById(id);
+const toastEl = $('toast'); let toastT;
+function toast(msg, ms = 2600) { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), ms); }
+
+/* ---------- colours ---------- */
+// HSV colour for scenes: [hue/2, (hue odd)<<7 | sat, val, 0, 0]
+const hsv5 = (h, s, v = 100) => [h >> 1, ((h & 1) << 7) | s, v, 0, 0];
+const COLORS = [
+  { label: 'Warm white', hex: '#ffcf7a', h: 35, s: 55 },
+  { label: 'Cool white', hex: '#eef3ff', h: 220, s: 8 },
+  { label: 'Red', hex: '#e8473b', h: 0, s: 100 },
+  { label: 'Green', hex: '#3fae5a', h: 120, s: 100 },
+  { label: 'Blue', hex: '#4a8cf0', h: 230, s: 100 },
+  { label: 'Purple', hex: '#a46ae8', h: 275, s: 100 },
+  { label: 'Gold', hex: '#e8b65a', h: 40, s: 85 }
+];
+const cssOf = (h, s) => `hsl(${h} ${Math.round(s * .9)}% ${Math.round(92 - s * .38)}%)`;
+
+/* ---------- Bluetooth: one driver per light family ----------
+   The page detects the family when it connects (by which BLE service the
+   lights have) and then talks to them through that driver.
+   - zengge:  Zengge / LEDnetWF / IOTBT (Aurelux). Native effects and scenes.
+   - elk:     ELK-BLEDOM family (Lotus Lantern, duoCo, LotusLamp X apps).
+   - triones: Triones / Happy Lighting / Magic Blue.
+   ELK and Triones only take plain colours, so effects and scenes are played
+   by the page itself (it streams colours while the page is open).
+   ELK and Triones commands come from open-source reverse engineering and
+   still need testing on real lights. */
+/* ---------- tester log (beta) ---------- */
+const LOG = []; let lastTx = '', txRepeat = 0;
+function stamp() { const d = new Date(); return d.toTimeString().slice(0, 8); }
+function log(msg) { LOG.push(stamp() + '  ' + msg); if (LOG.length > 400) LOG.shift(); renderLog(); console.log('[lights]', msg); }
+function logTx(bytes) {
+  const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join(' ');
+  // Soft effects send many frames: log only the first of a run and count the rest.
+  if (softIv || stream) { if (txRepeat++ % 25) return; }
+  else txRepeat = 0;
+  if (hex !== lastTx) log('→ ' + hex); lastTx = hex;
+}
+function renderLog() { const el = document.getElementById('repLog'); if (el) { el.textContent = LOG.join('\n'); el.scrollTop = el.scrollHeight; } }
+const DRIVERS = [
+  {
+    id: 'zengge', label: 'Zengge / LEDnetWF', native: true,
+    svc: '0000ffff-0000-1000-8000-00805f9b34fb', wr: '0000ff01-0000-1000-8000-00805f9b34fb', nt: '0000ff02-0000-1000-8000-00805f9b34fb',
+    names: ['IOTBT', 'LEDnetWF'],
+    seq: 0,
+    // 00 <seq> 80 00 00 <len> <len+1> 0b <payload>
+    frame(p) { this.seq = (this.seq + 1) & 0xff; const n = p.length; return new Uint8Array([0, this.seq, 0x80, 0, 0, n, n + 1, 0x0b, ...p]); },
+    hello: [0x81, 0x8a, 0x8b, 0x96],      // ask for state (reply handled in onReply)
+    power: on => on ? [0x71, 0x23, 0x0f, 0xa3] : [0x71, 0x24, 0x0f, 0xa4],
+    solid: (h, s, v) => [0x3b, 0xa1, h >> 1, s, v, 0, 0, 0, 0, 0, 0, 0, 0],
+    // E1 21: [e1 21 00 BRIGHT FX DIR OPT1 OPT2 SPEED 00 BG(5) COUNT FG(5 each)]
+    effect: (fx, colors, speed, bright, opt2 = 0x64) => [0xe1, 0x21, 0x00, bright, fx, 0x00, 0x01, opt2, speed, 0x00, 0, 0, 0, 0, 0, colors.length, ...colors.flat()]
+  },
+  {
+    id: 'elk', label: 'ELK-BLEDOM family (Lotus Lantern, duoCo, LotusLamp X)',
+    // Strips use service fff0 (write fff3) or ffe0 (write ffe1).
+    svc: '0000fff0-0000-1000-8000-00805f9b34fb',
+    altSvcs: ['0000ffe0-0000-1000-8000-00805f9b34fb'],
+    wrs: ['0000fff3-0000-1000-8000-00805f9b34fb', '0000ffe1-0000-1000-8000-00805f9b34fb'],
+    names: ['ELK-', 'ELK~', 'MELK', 'LEDBLE', 'LED-', 'JACKYLED', 'XROCKER', 'LED LIGHT STRIP', 'XSL-'],
+    frame: p => new Uint8Array(p),
+    // Per-model commands, matched by the longest name prefix. From the MIT-licensed
+    // elkbledom Home Assistant integration (github.com/dave-code-ruiz/elkbledom, models.json).
+    // r/g/b are filled in; hs = handshake frames sent right after connecting.
+    MODELS: [
+      ['ELK-BTC',      [126,0,4,240,0,1,255,0,239], [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',10,239]],
+      ['ELK-BLEDOB',   [126,7,4,255,0,1,2,1,239],   [126,7,4,0,0,0,2,1,239],   [126,7,5,3,'r','g','b',10,239]],
+      ['ELK-BLEDDM',   [126,4,4,240,0,1,255,0,239], [126,4,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239]],
+      ['ELK-BLEDOM0E', [126,7,4,255,0,1,2,1,239],   [126,7,4,0,0,0,2,1,239],   [126,7,5,3,'r','g','b',10,239]],
+      ['ELK-BLEDOM',   [126,0,4,240,0,1,255,0,239], [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239]],
+      ['ELK-BLE',      [126,0,4,240,0,1,255,0,239], [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239]],
+      ['ELK-BULB2',    [126,0,4,240,0,1,255,0,239], [126,0,4,1,0,0,0,0,239],   [126,0,5,3,'r','g','b',0,239]],
+      ['ELK-BULB',     [126,0,4,1,0,0,0,0,239],     [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239]],
+      ['ELK-LAMPL',    [126,0,4,1,0,0,0,0,239],     [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239]],
+      ['LEDBLE-02',    [126,0,4,1,0,0,0,0,239],     [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239]],
+      ['LEDBLE',       [126,0,4,1,0,0,0,0,239],     [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239]],
+      ['LED-',         [126,4,4,1,255,255,255,0,239], [126,4,4,0,0,0,0,0,239], [126,7,5,3,'r','b','g',0,239]],
+      ['JACKYLED',     [126,4,4,1,255,255,255,0,239], [126,4,4,0,0,0,0,0,239], [126,7,5,3,'r','b','g',0,239]],
+      ['XROCKER',      [123,255,4,1,255,255,255,255,191], [123,255,4,0,255,255,255,255,191], [123,255,5,3,'r','g','b',255,191]],
+      ['MELK-OG10',    [126,7,4,255,0,1,2,1,239],   [126,7,4,0,0,0,2,0,239],   [126,0,5,3,'r','g','b',0,239], [[126,7,131],[126,4,4]]],
+      ['MELK-OF21',    [126,7,4,255,0,1,2,1,239],   [126,7,4,0,0,0,2,1,239],   [126,7,5,3,'r','g','b',16,239], 'clock'],
+      ['MELK-OF10',    [126,4,4,240,0,1,255,0,239], [126,4,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239], [[126,7,131],[126,4,4]]],
+      ['MELK-OC10',    [126,4,4,240,0,1,255,0,239], [126,4,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239], [[126,7,131],[126,4,4]]],
+      ['MELK-OA',      [126,4,4,240,0,1,255,0,239], [126,4,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239], [[126,7,131],[126,4,4]]],
+      ['MELK',         [126,0,4,1,0,0,0,0,239],     [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239], [[126,7,131],[126,4,4]]],
+      ['XSL-',         [126,4,4,1,0,1,255,0,239],   [126,4,4,0,0,0,255,0,239], null],
+      ['LED LIGHT STRIP', [126,4,4,1,0,1,255,0,239], [126,4,4,0,0,0,255,0,239], null]
+    ],
+    // Unknown names get the most common clone's commands.
+    DEFAULT: ['(default ELK-BLEDOM)', [126,0,4,240,0,1,255,0,239], [126,0,4,0,0,0,255,0,239], [126,0,5,3,'r','g','b',0,239]],
+    m: null,
+    setup(deviceName) {
+      const n = (deviceName || '').toUpperCase();
+      this.m = this.MODELS.filter(x => n.startsWith(x[0])).sort((a, b) => b[0].length - a[0].length)[0] || this.DEFAULT;
+      log('ELK model profile: ' + this.m[0]);
+    },
+    get hello() {
+      const hs = this.m && this.m[4];
+      if (!hs) return null;
+      if (hs === 'clock') { const d = new Date(); return [[126,6,131,d.getHours(),d.getMinutes(),d.getSeconds(),d.getDay() || 7,0,239],[126,7,55,255,255,255,0,255,239]]; }
+      return hs;
+    },
+    power(on) { return on ? this.m[1] : this.m[2]; },
+    rgb(r, g, b) { const t = this.m[3] || this.DEFAULT[3]; return t.map(x => x === 'r' ? r : x === 'g' ? g : x === 'b' ? b : x); }
+  },
+  {
+    id: 'triones', label: 'Triones / Happy Lighting',
+    svc: '0000ffd5-0000-1000-8000-00805f9b34fb', wr: '0000ffd9-0000-1000-8000-00805f9b34fb',
+    names: ['Triones', 'LEDBLE', 'LEDBlue', 'QHM', 'Dream'],
+    frame: p => new Uint8Array(p),
+    power: on => on ? [0xcc, 0x23, 0x33] : [0xcc, 0x24, 0x33],
+    rgb: (r, g, b) => [0x56, r, g, b, 0x00, 0xf0, 0xaa]
+  }
+];
+const ALL_SVCS = DRIVERS.flatMap(d => [d.svc, ...(d.altSvcs || [])]);
+const ALL_NAMES = DRIVERS.flatMap(d => d.names);
+
+/* colour helpers for the plain-RGB families */
+function hsvToRgb(h, s, v) {
+  s /= 100; v /= 100;
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return [f(5), f(3), f(1)];
+}
+const unhsv5 = c => ({ h: (c[0] << 1) | (c[1] >> 7), s: c[1] & 0x7f, v: c[2] });
+
+let dev = null, D = null, wr = null, busy = false, queued = null, pendingFn = null, connecting = false;
+function setStatus(kind, text) { $('dot').className = 'dot ' + (kind || ''); $('statusText').textContent = text; $('banner').classList.toggle('on', kind !== 'ok' && kind !== 'busy'); }
+async function rawWrite(bytes) {
+  const f = D.frame(bytes);
+  logTx(f);
+  wr.properties.writeWithoutResponse ? await wr.writeValueWithoutResponse(f) : await wr.writeValue(f);
+}
+// Latest-wins queue: fast streams (music, fire, soft effects) never pile up.
+async function write(bytes) {
+  if (!wr || !bytes) return;
+  if (busy) { queued = bytes; return; }
+  busy = true;
+  try { await rawWrite(bytes); }
+  catch (e) { log('Send failed: ' + e.message); }
+  busy = false;
+  if (queued) { const q = queued; queued = null; write(q); }
+}
+// Not connected: any tap on a control connects first, then runs that command.
+function run(fn) {
+  if (!wr) { pendingFn = fn; if (!connecting) connect(true); return false; }
+  fn(); return true;
+}
+async function attach(d) {
+  dev = d;
+  setStatus('busy', 'Connecting…');
+  d.removeEventListener('gattserverdisconnected', onDrop); d.addEventListener('gattserverdisconnected', onDrop);
+  const gatt = await d.gatt.connect();
+  log('Device: "' + (d.name || '(no name)') + '"');
+  try { const all = await gatt.getPrimaryServices(); log('Services: ' + all.map(x => x.uuid.slice(4, 8)).join(', ')); } catch (e) { log('Could not list services: ' + e.message); }
+  let svc = null;
+  for (const drv of DRIVERS) {
+    for (const u of [drv.svc, ...(drv.altSvcs || [])]) { try { svc = await gatt.getPrimaryService(u); D = drv; break; } catch {} }
+    if (svc) break;
+  }
+  if (!svc) { log('No supported service found'); gatt.disconnect(); throw new Error('unsupported'); }
+  log('Driver: ' + D.label + ' (service ' + svc.uuid.slice(4, 8) + ')');
+  if (D.setup) D.setup(d.name);
+  if (D.nt) {
+    const nt = await svc.getCharacteristic(D.nt);
+    nt.addEventListener('characteristicvaluechanged', onReply);
+    await nt.startNotifications();        // must be on before writes for the Zengge family
+  }
+  if (D.wr) wr = await svc.getCharacteristic(D.wr);
+  else {
+    const chars = await svc.getCharacteristics();
+    log('Characteristics: ' + chars.map(c => c.uuid.slice(4, 8) + (c.properties.write ? ' w' : '') + (c.properties.writeWithoutResponse ? ' wnr' : '') + (c.properties.notify ? ' n' : '')).join(', '));
+    wr = chars.find(c => (D.wrs || []).includes(c.uuid)) || chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+  }
+  if (!wr) { log('No writable characteristic'); gatt.disconnect(); throw new Error('unsupported'); }
+  log('Writing to ' + wr.uuid.slice(4, 8));
+  store.set('devId', d.id);
+  setStatus('ok', 'Connected'); $('connectAll').classList.add('hidden');
+  const hello = D.hello;
+  if (hello) for (const f of (Array.isArray(hello[0]) ? hello : [hello])) { await rawWrite(f); await new Promise(r => setTimeout(r, 150)); }
+  if (pendingFn) { const f = pendingFn; pendingFn = null; f(); }
+}
+let dropCount = 0;
+function onDrop() {
+  wr = null; stopSoft(); setStatus('', 'Reconnecting…');
+  if (dropCount++ < 5) setTimeout(() => dev && attach(dev).then(() => dropCount = 0).catch(() => setStatus('', 'Not connected')), 800);
+  else setStatus('', 'Not connected');
+}
+function onReply(ev) {
+  const b = new Uint8Array(ev.target.value.buffer);
+  const i = b.indexOf(0xea);
+  if (i >= 0 && b[i + 1] === 0x81 && b.length > i + 8) { S.on = b[i + 6] === 0x23; renderPower(); }
+}
+async function connect(userTap, showAll) {
+  if (!navigator.bluetooth) { if (userTap) toast("Open this page in Bluefy to control the lights", 4000); return; }
+  if (connecting) return; connecting = true;
+  try {
+    if (!userTap && navigator.bluetooth.getDevices) {
+      const list = await navigator.bluetooth.getDevices();
+      const known = list.find(d => d.id === store.get('devId', null)) || list.find(d => ALL_NAMES.some(p => (d.name || '').startsWith(p)));
+      if (known) { await attach(known); return; }
+    }
+    if (!userTap) { setStatus('', 'Not connected'); return; }
+    setStatus('busy', 'Pick your lights…');
+    const d = await navigator.bluetooth.requestDevice(showAll
+      ? { acceptAllDevices: true, optionalServices: ALL_SVCS }
+      : { filters: [...ALL_NAMES.map(p => ({ namePrefix: p })), ...ALL_SVCS.map(s => ({ services: [s] }))], optionalServices: ALL_SVCS });
+    await attach(d);
+  } catch (e) {
+    setStatus('', 'Not connected');
+    $('connectAll').classList.remove('hidden');
+    const t = (e && (e.message || e.name)) || String(e);
+    log('Connect error: ' + t);
+    if (t === 'unsupported') toast("These lights aren't supported yet.", 4000);
+    else if (!/cancel/i.test(t)) toast("Couldn't connect. Close the lights' own app and try again.", 4000);
+  } finally { connecting = false; }
+}
+
+/* ---------- soft effects for plain-RGB lights ---------- */
+let softIv = null;
+function stopSoft() { if (softIv) { clearInterval(softIv); softIv = null; } }
+function softEffect(fx, cols, speed, bright) {
+  if (!cols.length) return;
+  const rgbOf = (c, k = 1) => hsvToRgb(c.h, c.s, Math.round((c.v || 100) * bright / 100 * k));
+  const step = Math.max(150, Math.round(1600 - speed * 14));   // speed 0–100 → 1.6 s … 0.2 s
+  let i = 0, t = 0;
+  if (fx === 0x16) {
+    // Fade: blend smoothly from one palette colour to the next (or breathe if only one).
+    const list = cols.length > 1 ? cols.map(c => rgbOf(c)) : [rgbOf(cols[0]), rgbOf(cols[0], 0.25)];
+    write(D.rgb(...list[0]));
+    softIv = setInterval(() => {
+      t += 0.1; if (t >= 1) { t = 0; i = (i + 1) % list.length; }
+      const a = list[i], b = list[(i + 1) % list.length];
+      write(D.rgb(...a.map((x, k) => Math.round(x + (b[k] - x) * t))));
+    }, Math.max(60, step / 8));
+  } else if (fx === 0x09) {
+    // Twinkle: a random palette colour at a random brightness.
+    const tw = () => write(D.rgb(...rgbOf(cols[Math.floor(Math.random() * cols.length)], 0.35 + Math.random() * 0.65)));
+    tw(); softIv = setInterval(tw, Math.max(120, step / 2));
+  } else {
+    // Chase and everything else: step through the palette.
+    write(D.rgb(...rgbOf(cols[0])));
+    softIv = setInterval(() => { i = (i + 1) % cols.length; write(D.rgb(...rgbOf(cols[i]))); }, step);
+  }
+}
+
+/* ---------- light commands (same calls for every family) ---------- */
+const L0 = {
+  power: on => run(() => { stopSoft(); write(D.power(on)); }),
+  solid: (h, s, v) => run(() => { stopSoft(); write(D.native ? D.solid(h, s, v) : D.rgb(...hsvToRgb(h, s, v))); }),
+  effect: (fx, colors, speed, bright, opt2) => run(() => {
+    stopSoft();
+    if (D.native) write(D.effect(fx, colors, speed, bright, opt2));
+    else softEffect(fx, colors.map(unhsv5), speed, bright);
+  }),
+  scene: (hex, speed, bright) => run(() => {
+    stopSoft();
+    const b = hex.match(/../g).map(x => parseInt(x, 16)); if (bright) b[3] = bright; if (speed) b[8] = speed;
+    if (D.native) { write(b); return; }
+    // Pull the scene's colours out and play them as a soft effect.
+    const cols = []; for (let k = 0; k < b[15]; k++) cols.push(unhsv5(b.slice(16 + k * 5, 21 + k * 5)));
+    softEffect(b[4], cols, b[8], b[3]);
+  })
+};
+const L = {
+  power: on => { log('Tap: power ' + (on ? 'on' : 'off')); return L0.power(on); },
+  solid: (h, s, v) => { if (!stream) log('Tap: color h' + h + ' s' + s + ' v' + v); return L0.solid(h, s, v); },
+  effect: (fx, c, sp, br, o) => { log('Tap: effect 0x' + (fx || 0).toString(16) + ' (' + c.length + ' colors, speed ' + sp + ')'); return L0.effect(fx, c, sp, br, o); },
+  scene: (hex, sp, br) => { const n = (SCENES.find(x => x[1] === hex) || ['?'])[0]; log('Tap: scene ' + n); return L0.scene(hex, sp, br); }
+};
+const FX = { Steady: null, Twinkle: 0x09, Fade: 0x16, Chase: 0x0b };
+
+/* ---------- app state ---------- */
+const S = {
+  on: true,
+  color: store.get('color', { h: 35, s: 55 }),
+  bright: store.get('bright', 80),
+  speed: store.get('speed', 25),
+  effect: store.get('effect', 'Twinkle'),
+  fav: store.get('fav', "Warm Glow"),
+  custom: store.get('custom', [])
+};
+const save = () => ['color', 'bright', 'speed', 'effect', 'fav'].forEach(k => store.set(k, S[k]));
+
+const BUILTIN_FAVS = [
+  { name: "Warm Glow", palette: [[35, 55], [30, 100], [40, 70]], effect: 'Twinkle', speed: 25 },
+  { name: 'Classic Warm', palette: [[35, 55]], effect: 'Steady' },
+  { name: 'Candy Cane', scene: 'Candy Cane', palette: [[0, 100], [0, 0], [0, 100], [0, 0]] },
+  { name: 'Christmas', scene: 'Christmas 1', palette: [[0, 100], [120, 100], [40, 85], [0, 100]] }
+];
+const allFavs = () => [...BUILTIN_FAVS, ...S.custom];
+
+function applyCurrent() {
+  if (!S.on) return;
+  const { h, s } = S.color;
+  if (S.effect === 'Steady') L.solid(h, s, S.bright);
+  else {
+    // A small palette around the chosen colour keeps twinkle and fade lively.
+    const pal = [hsv5(h, s), hsv5((h + 8) % 360, Math.max(0, s - 25)), hsv5(h, s, 60)];
+    L.effect(FX[S.effect], pal, S.speed, S.bright);
+  }
+}
+function applyFav(f) {
+  stopStreams();
+  S.fav = f.name; S.on = true;
+  if (f.scene) { const sc = SCENES.find(x => x[0] === f.scene); if (sc) L.scene(sc[1], null, S.bright); }
+  else if (f.effect === 'Steady' || f.palette.length === 1 && !f.effect) { S.color = { h: f.palette[0][0], s: f.palette[0][1] }; S.effect = 'Steady'; L.solid(S.color.h, S.color.s, S.bright); }
+  else {
+    S.color = { h: f.palette[0][0], s: f.palette[0][1] }; S.effect = f.effect || 'Twinkle';
+    if (f.speed) S.speed = f.speed;
+    L.effect(FX[S.effect], f.palette.map(([h, s]) => hsv5(h, s)), S.speed, S.bright);
+  }
+  save(); renderAll();
+}
+
+/* ---------- rendering ---------- */
+function renderPower() { $('power').classList.toggle('lit', S.on); }
+function renderFavs() {
+  $('favs').innerHTML = '';
+  allFavs().forEach(f => {
+    const b = document.createElement('button'); b.className = 'fav' + (S.fav === f.name ? ' sel' : '');
+    const bulbs = document.createElement('span'); bulbs.className = 'bulbs';
+    const pal = f.palette.length >= 4 ? f.palette.slice(0, 4) : [...f.palette, ...f.palette, ...f.palette, ...f.palette].slice(0, 4);
+    pal.forEach(([h, s]) => { const d = document.createElement('span'); const c = cssOf(h, s); d.style.background = c; d.style.boxShadow = `0 0 8px ${c}`; bulbs.appendChild(d); });
+    const n = document.createElement('span'); n.className = 'name'; n.textContent = f.name;
+    b.append(bulbs, n);
+    b.onclick = () => applyFav(f);
+    if (f.custom) { let t; b.addEventListener('touchstart', () => t = setTimeout(() => { if (confirmDelete(f)) {} }, 700)); b.addEventListener('touchend', () => clearTimeout(t)); }
+    $('favs').appendChild(b);
+  });
+}
+function confirmDelete(f) {
+  S.custom = S.custom.filter(x => x !== f); store.set('custom', S.custom); renderFavs(); toast('Removed "' + f.name + '"'); return true;
+}
+function renderSwatches() {
+  $('swatches').innerHTML = '';
+  COLORS.forEach(c => {
+    const b = document.createElement('button'); b.className = 'sw' + (S.color.h === c.h && S.color.s === c.s ? ' sel' : '');
+    b.style.background = c.hex; b.setAttribute('aria-label', c.label);
+    b.onclick = () => { stopStreams(); S.color = { h: c.h, s: c.s }; S.fav = null; S.on = true; applyCurrent(); save(); renderAll(); };
+    $('swatches').appendChild(b);
+  });
+}
+function renderEffects() {
+  $('effects').innerHTML = '';
+  Object.keys(FX).forEach(name => {
+    const b = document.createElement('button'); b.className = 'chip' + (S.effect === name ? ' sel' : ''); b.textContent = name;
+    b.onclick = () => { stopStreams(); S.effect = name; S.fav = null; S.on = true; applyCurrent(); save(); renderAll(); };
+    $('effects').appendChild(b);
+  });
+}
+const spdWord = v => v < 25 ? 'Slow' : v < 55 ? 'Medium' : v < 80 ? 'Fast' : 'Very fast';
+function renderSliders() { $('bri').value = S.bright; $('briV').textContent = S.bright + '%'; $('spd').value = S.speed; $('spdV').textContent = spdWord(S.speed); }
+function renderSleeps() {
+  const now = new Date(); let x = new Date(now.getFullYear(), 11, 25);
+  if (now > new Date(now.getFullYear(), 11, 26)) x = new Date(now.getFullYear() + 1, 11, 25);
+  const days = Math.ceil((x - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  $('sleeps').textContent = days <= 0 ? 'Merry Christmas!' : days === 1 ? '1 sleep till Christmas' : days + ' sleeps till Christmas';
+}
+function renderAll() { renderPower(); renderFavs(); renderSwatches(); renderEffects(); renderSliders(); }
+
+$('power').onclick = () => { stopStreams(); S.on = !S.on; L.power(S.on); renderPower(); };
+$('connectBtn').onclick = () => connect(true);
+$('connectAll').onclick = () => connect(true, true);
+let sliderT;
+$('bri').oninput = e => { S.bright = +e.target.value; $('briV').textContent = S.bright + '%'; clearTimeout(sliderT); sliderT = setTimeout(() => { applyCurrent(); save(); }, 120); };
+$('spd').oninput = e => { S.speed = +e.target.value; $('spdV').textContent = spdWord(S.speed); clearTimeout(sliderT); sliderT = setTimeout(() => { if (S.effect !== 'Steady') applyCurrent(); save(); }, 150); };
+
+/* ---------- navigation ---------- */
+function go(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); window.scrollTo(0, 0); }
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+
+/* ---------- welcome ---------- */
+function buildGarland() {
+  const g = $('garland'); const W = g.clientWidth || Math.min(window.innerWidth - 40, 420);
+  for (let i = 0; i < 11; i++) {
+    const t = i / 10, s = document.createElement('span');
+    s.style.left = (18 + t * (W - 50)) + 'px'; s.style.top = (52 + 180 * t * (1 - t)) + 'px';
+    s.style.setProperty('--d', (1.6 + (i % 3) * .5) + 's'); s.style.setProperty('--dl', ((i * .37) % 1.8) + 's');
+    g.appendChild(s);
+  }
+}
+$('lightUp').onclick = async () => {
+  const warm = ['#ffcf7a', '#ffb547', '#fff1cc', '#ffd98f'];
+  $('garland').classList.add('lit');
+  [...$('garland').children].forEach((s, i) => { s.style.background = warm[i % 4]; s.style.boxShadow = `0 0 18px 4px ${warm[i % 4]}`; });
+  if (!wr) await connect(true);
+  L.power(true);
+  // a short sparkle, then settle into Warm Glow
+  L.effect(0x09, [hsv5(40, 20), hsv5(35, 55), hsv5(30, 100), hsv5(45, 10)], 90, 100);
+  setTimeout(() => applyFav(BUILTIN_FAVS[0]), 3500);
+  $('wDark').classList.add('hidden'); $('wLit').classList.remove('hidden');
+  $('lightUp').classList.add('hidden'); $('openLights').classList.remove('hidden');
+  store.set('welcomed', true);
+};
+$('openLights').onclick = () => go('main');
+
+/* ---------- extras: make a favorite ---------- */
+let mk = [];
+function renderMk() {
+  $('mkSw').innerHTML = '';
+  COLORS.forEach(c => {
+    const b = document.createElement('button'); b.className = 'sw' + (mk.includes(c) ? ' sel' : ''); b.style.background = c.hex; b.setAttribute('aria-label', c.label);
+    b.onclick = () => { mk = mk.includes(c) ? mk.filter(x => x !== c) : mk.length < 4 ? [...mk, c] : mk; renderMk(); if (mk.length) L.effect(0x09, mk.map(c => hsv5(c.h, c.s)), S.speed, S.bright); };
+    $('mkSw').appendChild(b);
+  });
+  $('mkPrev').innerHTML = mk.map(c => `<span style="width:14px;height:14px;border-radius:7px;background:${c.hex};box-shadow:0 0 8px ${c.hex}"></span>`).join('') +
+    `<span style="font-size:14px;color:var(--dim)">${mk.length ? mk.length + ' of 4 colors' : 'Tap colors above'}</span>`;
+}
+$('mkSave').onclick = () => {
+  if (!mk.length) { toast('Pick a color or two first'); return; }
+  const name = (prompt('Name this favorite', 'My Lights') || '').trim(); if (!name) return;
+  S.custom.push({ name, palette: mk.map(c => [c.h, c.s]), effect: 'Twinkle', custom: true });
+  store.set('custom', S.custom); mk = []; renderMk(); renderFavs(); toast('Saved "' + name + '" to the main screen');
+};
+
+/* ---------- extras: scenes, surprise, party ---------- */
+let sceneSel = null;
+function renderScenes() {
+  $('scenes').innerHTML = '';
+  SCENES.forEach(([name, hex]) => {
+    const b = document.createElement('button'); b.className = 'scene' + (sceneSel === name ? ' sel' : ''); b.textContent = name;
+    b.onclick = () => { stopStreams(); sceneSel = name; S.fav = null; S.on = true; L.scene(hex, null, S.bright); renderScenes(); renderFavs(); };
+    $('scenes').appendChild(b);
+  });
+}
+$('surprise').onclick = () => {
+  stopStreams(); S.on = true;
+  if (Math.random() < .5) { const [name, hex] = SCENES[Math.floor(Math.random() * SCENES.length)]; sceneSel = name; L.scene(hex, null, S.bright); toast('Surprise: ' + name); }
+  else { const pick = [...COLORS].sort(() => Math.random() - .5).slice(0, 3); const fx = ['Twinkle', 'Fade', 'Chase'][Math.floor(Math.random() * 3)];
+    L.effect(FX[fx], pick.map(c => hsv5(c.h, c.s)), 30 + Math.floor(Math.random() * 50), S.bright); toast('Surprise: ' + pick.map(c => c.label).join(', ') + ' · ' + fx); }
+  renderScenes();
+};
+$('party').onclick = () => { stopStreams(); S.on = true; const sc = SCENES.find(x => x[0] === 'Fantasy Fireworks'); L.scene(sc[1], 100, 100); toast('Party mode!'); };
+
+/* ---------- streams (music, fire, show): one at a time ---------- */
+let stream = null;
+function stopStreams() { if (stream) { stream.stop(); stream = null; } $('musicT').classList.remove('on'); $('tFire').classList.remove('sel'); setShowUI(false); }
+
+/* music mode: microphone level -> brightness, beats -> colour */
+$('musicT').onclick = async () => {
+  if (stream && stream.kind === 'music') { stopStreams(); applyCurrent(); return; }
+  stopStreams();
+  try {
+    const ms = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(ms).connect(an);
+    const buf = new Uint8Array(an.frequencyBinCount);
+    const hues = [0, 120, 40, 230, 0, 275]; let hi = 0, avg = 0, last = 0;
+    const iv = setInterval(() => {
+      an.getByteFrequencyData(buf);
+      let e = 0; for (let i = 2; i < 40; i++) e += buf[i]; e /= 38;
+      avg = avg * .92 + e * .08;
+      const sens = +$('sens').value / 50;
+      const lvl = Math.min(100, Math.max(5, Math.round((e / 255) * 140 * sens)));
+      if (e > avg * 1.35 && e > 30 && Date.now() - last > 250) { hi = (hi + 1) % hues.length; last = Date.now(); }
+      L.solid(hues[hi], 100, lvl);
+    }, 70);
+    stream = { kind: 'music', stop: () => { clearInterval(iv); ms.getTracks().forEach(t => t.stop()); ac.close(); } };
+    $('musicT').classList.add('on'); toast('Music mode on. Play something!');
+  } catch (e) { toast("This browser can't use the microphone here", 3500); }
+};
+
+/* fireplace: warm random flicker */
+$('tFire').onclick = () => {
+  if (stream && stream.kind === 'fire') { stopStreams(); applyCurrent(); return; }
+  stopStreams(); S.on = true;
+  let v = 70;
+  const iv = setInterval(() => { v = Math.max(30, Math.min(95, v + (Math.random() - .5) * 30)); L.solid(18 + Math.floor(Math.random() * 16), 100, Math.round(v)); }, 110);
+  stream = { kind: 'fire', stop: () => clearInterval(iv) };
+  $('tFire').classList.add('sel'); toast('Fireplace glow. Keep this screen open.');
+};
+
+/* shake to sparkle */
+let shakeOn = false, lastShake = 0;
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity || e.acceleration; if (!a) return;
+  const m = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0);
+  if (m > 35 && Date.now() - lastShake > 2500) { lastShake = Date.now(); sparkle(); }
+}
+function sparkle() {
+  L.effect(0x09, [hsv5(45, 0), hsv5(40, 60), hsv5(0, 100), hsv5(120, 100)], 100, 100);
+  setTimeout(applyCurrent, 2200);
+}
+$('tShake').onclick = async () => {
+  if (shakeOn) { window.removeEventListener('devicemotion', onMotion); shakeOn = false; $('tShake').classList.remove('sel'); return; }
+  try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) { const p = await DeviceMotionEvent.requestPermission(); if (p !== 'granted') throw 0; } } catch { toast("Motion access wasn't allowed"); return; }
+  window.addEventListener('devicemotion', onMotion); shakeOn = true; $('tShake').classList.add('sel'); toast('Shake the phone!'); sparkle();
+};
+
+/* elf button: hold to build, release to burst */
+let elfIv = null, elfV = 10, elfH = 0;
+function elfStart(ev) { ev.preventDefault(); stopStreams(); S.on = true; elfV = 10; elfH = 0; $('tElf').classList.add('sel');
+  elfIv = setInterval(() => { elfV = Math.min(100, elfV + 4); elfH = (elfH + 25) % 360; L.solid(elfH, 100, elfV); }, 90); }
+function elfEnd() { if (!elfIv) return; clearInterval(elfIv); elfIv = null; $('tElf').classList.remove('sel');
+  const sc = SCENES.find(x => x[0] === 'Fantasy Fireworks'); L.scene(sc[1], 100, 100); setTimeout(applyCurrent, 4500); }
+$('tElf').addEventListener('touchstart', elfStart, { passive: false }); $('tElf').addEventListener('mousedown', elfStart);
+['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(t => $('tElf').addEventListener(t, elfEnd));
+
+/* match a colour with the camera */
+let camStream = null;
+$('tCam').onclick = async () => {
+  try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+  catch { toast("This browser can't use the camera here", 3500); return; }
+  $('cam').srcObject = camStream; await $('cam').play(); $('camCard').classList.remove('hidden');
+};
+function camClose() { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; $('camCard').classList.add('hidden'); }
+$('camClose').onclick = camClose;
+$('camGrab').onclick = () => {
+  const v = $('cam'), c = document.createElement('canvas'), n = 40; c.width = c.height = n;
+  const ctx = c.getContext('2d'); const sz = Math.min(v.videoWidth, v.videoHeight) / 4;
+  ctx.drawImage(v, (v.videoWidth - sz) / 2, (v.videoHeight - sz) / 2, sz, sz, 0, 0, n, n);
+  const d = ctx.getImageData(0, 0, n, n).data; let r = 0, g = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+  r /= d.length / 4; g /= d.length / 4; b /= d.length / 4;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), df = mx - mn; let h = 0;
+  if (df) h = mx === r ? ((g - b) / df) % 6 : mx === g ? (b - r) / df + 2 : (r - g) / df + 4;
+  h = Math.round((h * 60 + 360) % 360); const s = Math.round(mx ? Math.min(100, (df / mx) * 120) : 0);
+  stopStreams(); S.color = { h, s }; S.effect = 'Steady'; S.fav = null; S.on = true; applyCurrent(); save(); renderAll();
+  toast('Matched!'); camClose();
+};
+
+/* ---------- light show: carols synthesised on the phone, lights follow each note ---------- */
+const N = { C4: 262, D4: 294, E4: 330, F4: 349, 'F#4': 370, G4: 392, A4: 440, B4: 494, C5: 523, D5: 587, E5: 659, F5: 698, 'F#5': 740, G5: 784, A5: 880, B5: 988 };
+const SONGS = {
+  'Jingle Bells': [['E5',1],['E5',1],['E5',2],['E5',1],['E5',1],['E5',2],['E5',1],['G5',1],['C5',1.5],['D5',.5],['E5',4],['F5',1],['F5',1],['F5',1.5],['F5',.5],['F5',1],['E5',1],['E5',1],['E5',.5],['E5',.5],['E5',1],['D5',1],['D5',1],['E5',1],['D5',2],['G5',2],
+                   ['E5',1],['E5',1],['E5',2],['E5',1],['E5',1],['E5',2],['E5',1],['G5',1],['C5',1.5],['D5',.5],['E5',4],['F5',1],['F5',1],['F5',1.5],['F5',.5],['F5',1],['E5',1],['E5',1],['E5',.5],['E5',.5],['G5',1],['G5',1],['F5',1],['D5',1],['C5',4]],
+  'Deck the Halls': [['G5',1.5],['F5',.5],['E5',1],['D5',1],['C5',1],['D5',1],['E5',1],['C5',1],['D5',.5],['E5',.5],['F5',.5],['D5',.5],['E5',1.5],['D5',.5],['C5',1],['B4',1],['C5',2],
+                     ['G5',1.5],['F5',.5],['E5',1],['D5',1],['C5',1],['D5',1],['E5',1],['C5',1],['D5',.5],['E5',.5],['F5',.5],['D5',.5],['E5',1.5],['D5',.5],['C5',1],['B4',1],['C5',2]],
+  'O Christmas Tree': [['D4',1],['G4',1.5],['G4',.5],['G4',1.5],['A4',.5],['B4',1.5],['B4',.5],['B4',1.5],['A4',.5],['B4',1],['C5',1],['F#4',1],['A4',1],['G4',2],
+                       ['D5',1],['D5',.5],['B4',.5],['E5',1.5],['D5',.5],['D5',.5],['C5',.5],['C5',1.5],['C5',.5],['C5',.5],['A4',.5],['D5',1.5],['C5',.5],['C5',.5],['B4',.5],['B4',2]],
+  'We Wish You…': [['D4',1],['G4',1],['G4',.5],['A4',.5],['G4',.5],['F#4',.5],['E4',1],['E4',1],['E4',1],['A4',1],['A4',.5],['B4',.5],['A4',.5],['G4',.5],['F#4',1],['D4',1],['D4',1],
+                   ['B4',1],['B4',.5],['C5',.5],['B4',.5],['A4',.5],['G4',1],['E4',1],['D4',.5],['D4',.5],['E4',1],['A4',1],['F#4',1],['G4',3]]
+};
+let song = 'Jingle Bells';
+function renderSongs() {
+  $('songs').innerHTML = '';
+  Object.keys(SONGS).forEach(n => { const b = document.createElement('button'); b.className = 'song' + (song === n ? ' sel' : ''); b.textContent = n; b.onclick = () => { song = n; renderSongs(); }; $('songs').appendChild(b); });
+}
+function setShowUI(on) { $('showText').textContent = on ? 'Stop the show' : 'Start the show'; $('showIcon').setAttribute('d', on ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 4l13 8-13 8z'); }
+function playShow(name, onDone) {
+  stopStreams(); S.on = true; L.power(true);
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const beat = 0.32, notes = SONGS[name]; const palette = [0, 120, 40, 0, 120, 230];
+  let t = ac.currentTime + 0.15; const timers = [];
+  notes.forEach(([n, d], i) => {
+    const f = N[n], dur = d * beat;
+    // gentle music-box tone
+    const o = ac.createOscillator(), g = ac.createGain(), o2 = ac.createOscillator(), g2 = ac.createGain();
+    o.type = 'triangle'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + Math.max(.25, dur * 1.4));
+    g2.gain.setValueAtTime(0, t); g2.gain.linearRampToValueAtTime(.08, t + .01); g2.gain.exponentialRampToValueAtTime(.001, t + .3);
+    o.connect(g).connect(ac.destination); o2.connect(g2).connect(ac.destination);
+    o.start(t); o.stop(t + dur * 1.5 + .1); o2.start(t); o2.stop(t + .35);
+    const ms = (t - ac.currentTime) * 1000;
+    const hue = palette[(Object.keys(N).indexOf(n) + i) % palette.length];
+    timers.push(setTimeout(() => L.solid(hue, hue === 40 ? 85 : 100, 100), ms));
+    timers.push(setTimeout(() => L.solid(hue, hue === 40 ? 85 : 100, 35), ms + dur * 1000 * .7));
+    t += dur;
+  });
+  const end = setTimeout(() => { stopStreams(); L.scene(SCENES.find(x => x[0] === 'Christmas 1')[1], null, 100); onDone && onDone(); }, (t - ac.currentTime) * 1000 + 300);
+  stream = { kind: 'show', stop: () => { timers.forEach(clearTimeout); clearTimeout(end); ac.close(); } };
+  setShowUI(true);
+}
+$('showBtn').onclick = () => { if (stream && stream.kind === 'show') { stopStreams(); applyCurrent(); } else playShow(song); };
+
+/* midnight show on Christmas Eve, if the page is open */
+setInterval(() => {
+  const d = new Date();
+  if (d.getMonth() === 11 && d.getDate() === 25 && d.getHours() === 0 && d.getMinutes() === 0 && !store.get('midnight' + d.getFullYear(), false)) {
+    store.set('midnight' + d.getFullYear(), true);
+    const list = Object.keys(SONGS); let i = 0;
+    const next = () => { if (i < list.length) playShow(list[i++], next); };
+    next();
+  }
+}, 20000);
+
+/* ---------- start ---------- */
+renderAll(); renderMk(); renderScenes(); renderSongs(); renderSleeps();
+setStatus('', 'Not connected');
+// ?ryan skips the welcome on Ryan's phone; ?welcome shows it again.
+if (/[?&]ryan/.test(location.search)) store.set('welcomed', true);
+if (/[?&]welcome/.test(location.search)) store.set('welcomed', false);
+go('main');
+buildGarland();
+connect(false);
+let releaseT;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    // Free the lights 30 s after leaving the app (unless a show/music/fire is running).
+    releaseT = setTimeout(() => { if (!stream && !softIv && dev && dev.gatt.connected) { dropCount = 99; dev.gatt.disconnect(); } }, 30000);
+  } else {
+    clearTimeout(releaseT); dropCount = 0;
+    if (!wr && dev) attach(dev).catch(() => setStatus('', 'Not connected'));
+  }
+});
+</script>
+
+<!-- ===================== TESTER REPORT (beta only) ===================== -->
+<button id="repBtn" style="position:fixed;right:14px;bottom:14px;z-index:50;font-size:13px;padding:8px 12px;border-radius:18px;background:#24382d;color:#e9efe9;border:1px solid #3c5446">Tester report</button>
+<div id="rep" class="hidden" style="position:fixed;inset:auto 10px 10px 10px;max-height:70vh;z-index:60;background:#13241b;border:1px solid #3c5446;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b>Tester report</b><button id="repClose" style="background:none;color:#e9efe9;font-size:20px;border:0">×</button></div>
+  <div style="font-size:13px;color:#a9b8ad">Try: Connect → power off/on → each color → Twinkle, Fade, Chase → a scene in Extras. Then tap Copy and text it to Ryan, with what the lights actually did.</div>
+  <pre id="repLog" style="flex:1;overflow:auto;font-size:11px;white-space:pre-wrap;margin:0;background:#0c1812;padding:8px;border-radius:8px;min-height:120px"></pre>
+  <div style="display:flex;gap:8px"><button id="repCopy" class="pill">Copy report</button><button id="repClear" class="pill">Clear</button></div>
+</div>
+<script>
+(function () {
+  const p = document.getElementById('rep');
+  document.getElementById('repBtn').onclick = () => { p.classList.toggle('hidden'); renderLog(); };
+  document.getElementById('repClose').onclick = () => p.classList.add('hidden');
+  document.getElementById('repClear').onclick = () => { LOG.length = 0; renderLog(); };
+  document.getElementById('repCopy').onclick = async () => {
+    const text = 'Lights beta report\n' + navigator.userAgent + '\n\n' + LOG.join('\n');
+    try { await navigator.clipboard.writeText(text); toast('Copied. Paste it in a text to Ryan.'); }
+    catch { const r = document.createRange(); r.selectNode(document.getElementById('repLog')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Select all and copy'); }
+  };
+})();
+</script>
+</body>
+</html>
