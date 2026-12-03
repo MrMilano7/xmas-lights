@@ -206,11 +206,10 @@
 
 <script>
 /* ============================================================
-   Protocol: Zengge / IOTBT string lights, product 0xC5 (Aurelux).
-   Service FFFF, write FF01, notify FF02. Packet =
-   00 <seq> 80 00 00 <len> <len+1> <kind> <payload>   kind 0x0b
-   Commands and scene bytes come from the open-source lednetwf_ble
-   project (github.com/8none1/lednetwf_ble) and were tested on these lights.
+   Works with three families of cheap Bluetooth lights (see DRIVERS below).
+   Zengge / IOTBT (Aurelux) commands and scene bytes come from the
+   open-source lednetwf_ble project (github.com/8none1/lednetwf_ble) and
+   were tested on these lights.
    ============================================================ */
 const SVC='0000ffff-0000-1000-8000-00805f9b34fb', WR='0000ff01-0000-1000-8000-00805f9b34fb', NT='0000ff02-0000-1000-8000-00805f9b34fb';
 const SCENES = [["Christmas 1", "e121006402000150500000000000000300646400003c646400000000640000"], ["Christmas 2", "e12100641d000164500000000000000405646400003c646400001e646400000000640000"], ["Christmas 3", "e1210064140001646400000000000004000064000000646400003c646400001e64640000"], ["Halloween 1", "e1210064130001505000000000000002016464000087e4640000"], ["Halloween 2", "e121006416000164500000000000000396646400005a646400000e64640000"], ["Halloween 3", "e12100641d000150500000000000000402e464000087e46400003c643700003c64640000"], ["Valentine's Day", "e1210064210001644e00000000000006b0e4640000b0e4640000aecb640000aecb640000b0e4640000b0e4640000"], ["Thanksgiving", "e12100641a000164500000000000000204e46400001048640000"], ["Mother's Day", "e12100641c000150500000000000000208646400000e64640000"], ["Father's Day", "e12100641c00015050000000000000037864640000695a6400005a50640000"], ["Forest Day", "e12100641100015050000000000000043c646400001e646400000e646400005a64640000"], ["New Year", "e121006420000164500000000000000300646400000ee464000005e4640000"], ["Children's Day", "e12100641600016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["Easter", "e1210064040001645000000000000003006464000007646400000000640000"], ["Birthday", "e12100640100016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["St. Patrick's Day", "e12100642100016450000000000000063c64640000383264000000006400003c646400003850640000383c640000"], ["Pumpkin Festival", "e12100641100016450000000000000080adf64000000000000000adf64000000000000000adf64000000000000000adf6400000000000000"], ["Puppet Festival", "e121006419000164500000000000000500646400007864640000000064000000646400001e64640000"], ["Easter Eggs", "e12100641400016450000000000000043c6464000087646400001e646400000be4640000"], ["Candy Cane", "e12100640a000164500000000000000800646400001e6464000000646400001e6464000000646400001e6464000000646400001e64640000"], ["Carnival", "e12100640b00016450000000000000040064640000000064000000000000007864640000"], ["Lemon Festival", "e12100640200016450000000000000021e646400000ee4640000"], ["Beer Festival", "e1210064200001645000000000000003786464000000006400007864640000"], ["Midsummer Festival", "e12100640d0001645000000000000004006464000017e46400008764590000a564590000"], ["Meteor Shower", "e12100640b00056450007864640000011e64640000"], ["Fantasy Fireworks", "e12100640a000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Summer Wind", "e12100640e00016450000000000000035a646400003c646400001e64640000"], ["Moonlight", "e12100640e00016450000000000000020ee46400000000640000"], ["Journey to the Planet", "e121006425000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Dynamic Rhythm", "e12100640a000164500000006400000678646400003c6464000000646400005a6464000096646400001e64640000"], ["Champagne Party", "e121006411000150500000000000000600006400009664640000006464000078646400005a646400001e64640000"], ["Movie Night", "e121006419000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Astral Summit", "e12100640d00050350007264640000010000640000"], ["Star Shining", "e121006409000164500000000000000268e46400007864640000"], ["Meteoric Crest", "e12100640d000503500000006400000111e4640000"], ["Dynamic Flow Line", "e12100640d01010350000000000000035a646400003c646400001e64640000"], ["Science", "e12100641f00016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["Midnight City", "e12100642300056450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["Advertising", "e121006416000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Fireworks Festival", "e121006424000164500000000000000700646400003c6464000078646400001e6464000096646400005a646400000000640000"], ["Rainbow Water", "e12100640e00016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"], ["Quality Stroke", "e12100640b00016450000000000000060064640000966464000078646400005a646400003c646400001e64640000"]];
@@ -237,39 +236,101 @@ const COLORS = [
 ];
 const cssOf = (h, s) => `hsl(${h} ${Math.round(s * .9)}% ${Math.round(92 - s * .38)}%)`;
 
-/* ---------- Bluetooth ---------- */
-let dev = null, wr = null, seq = 0, busy = false, pending = null, connecting = false;
+/* ---------- Bluetooth: one driver per light family ----------
+   The page detects the family when it connects (by which BLE service the
+   lights have) and then talks to them through that driver.
+   - zengge:  Zengge / LEDnetWF / IOTBT (Aurelux). Native effects and scenes.
+   - elk:     ELK-BLEDOM family (Lotus Lantern, duoCo, LotusLamp X apps).
+   - triones: Triones / Happy Lighting / Magic Blue.
+   ELK and Triones only take plain colours, so effects and scenes are played
+   by the page itself (it streams colours while the page is open).
+   ELK and Triones commands come from open-source reverse engineering and
+   still need testing on real lights. */
+const DRIVERS = [
+  {
+    id: 'zengge', label: 'Zengge / LEDnetWF', native: true,
+    svc: '0000ffff-0000-1000-8000-00805f9b34fb', wr: '0000ff01-0000-1000-8000-00805f9b34fb', nt: '0000ff02-0000-1000-8000-00805f9b34fb',
+    names: ['IOTBT', 'LEDnetWF'],
+    seq: 0,
+    // 00 <seq> 80 00 00 <len> <len+1> 0b <payload>
+    frame(p) { this.seq = (this.seq + 1) & 0xff; const n = p.length; return new Uint8Array([0, this.seq, 0x80, 0, 0, n, n + 1, 0x0b, ...p]); },
+    hello: [0x81, 0x8a, 0x8b, 0x96],      // ask for state (reply handled in onReply)
+    power: on => on ? [0x71, 0x23, 0x0f, 0xa3] : [0x71, 0x24, 0x0f, 0xa4],
+    solid: (h, s, v) => [0x3b, 0xa1, h >> 1, s, v, 0, 0, 0, 0, 0, 0, 0, 0],
+    // E1 21: [e1 21 00 BRIGHT FX DIR OPT1 OPT2 SPEED 00 BG(5) COUNT FG(5 each)]
+    effect: (fx, colors, speed, bright, opt2 = 0x64) => [0xe1, 0x21, 0x00, bright, fx, 0x00, 0x01, opt2, speed, 0x00, 0, 0, 0, 0, 0, colors.length, ...colors.flat()]
+  },
+  {
+    id: 'elk', label: 'ELK-BLEDOM / Lotus Lantern',
+    svc: '0000fff0-0000-1000-8000-00805f9b34fb',   // write characteristic is found automatically
+    names: ['ELK-BLE', 'ELK~', 'MELK', 'LED LIGHT STRIP', 'XSL-'],
+    frame: p => new Uint8Array(p),
+    // 9-byte packets: 7e .. ef
+    power: on => [0x7e, 0x00, 0x04, on ? 0x01 : 0x00, 0x00, 0x00, 0x00, 0x00, 0xef],
+    rgb: (r, g, b) => [0x7e, 0x00, 0x05, 0x03, r, g, b, 0x00, 0xef]
+  },
+  {
+    id: 'triones', label: 'Triones / Happy Lighting',
+    svc: '0000ffd5-0000-1000-8000-00805f9b34fb', wr: '0000ffd9-0000-1000-8000-00805f9b34fb',
+    names: ['Triones', 'LEDBLE', 'LEDBlue', 'QHM', 'Dream'],
+    frame: p => new Uint8Array(p),
+    power: on => on ? [0xcc, 0x23, 0x33] : [0xcc, 0x24, 0x33],
+    rgb: (r, g, b) => [0x56, r, g, b, 0x00, 0xf0, 0xaa]
+  }
+];
+const ALL_SVCS = DRIVERS.map(d => d.svc);
+const ALL_NAMES = DRIVERS.flatMap(d => d.names);
+
+/* colour helpers for the plain-RGB families */
+function hsvToRgb(h, s, v) {
+  s /= 100; v /= 100;
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return [f(5), f(3), f(1)];
+}
+const unhsv5 = c => ({ h: (c[0] << 1) | (c[1] >> 7), s: c[1] & 0x7f, v: c[2] });
+
+let dev = null, D = null, wr = null, busy = false, queued = null, pendingFn = null, connecting = false;
 function setStatus(kind, text) { $('dot').className = 'dot ' + (kind || ''); $('statusText').textContent = text; $('banner').classList.toggle('on', kind !== 'ok' && kind !== 'busy'); }
-function frame(payload) { seq = (seq + 1) & 0xff; const n = payload.length; return new Uint8Array([0, seq, 0x80, 0, 0, n, n + 1, 0x0b, ...payload]); }
-// Latest-wins queue: fast streams (music, fire) never pile up.
-async function send(payload) {
-  // Not connected: any tap on a control connects first, then runs that command.
-  if (!wr) { pending = payload; if (!connecting) connect(true); return false; }
-  if (busy) { pending = payload; return true; }
+// Latest-wins queue: fast streams (music, fire, soft effects) never pile up.
+async function write(bytes) {
+  if (!wr || !bytes) return;
+  if (busy) { queued = bytes; return; }
   busy = true;
-  try { const f = frame(payload); wr.writeValueWithoutResponse ? await wr.writeValueWithoutResponse(f) : await wr.writeValue(f); }
+  try { const f = D.frame(bytes); wr.properties.writeWithoutResponse ? await wr.writeValueWithoutResponse(f) : await wr.writeValue(f); }
   catch (e) { console.log('send failed', e); }
   busy = false;
-  if (pending) { const p = pending; pending = null; send(p); }
-  return true;
+  if (queued) { const q = queued; queued = null; write(q); }
+}
+// Not connected: any tap on a control connects first, then runs that command.
+function run(fn) {
+  if (!wr) { pendingFn = fn; if (!connecting) connect(true); return false; }
+  fn(); return true;
 }
 async function attach(d) {
   dev = d;
   setStatus('busy', 'Connecting…');
   d.removeEventListener('gattserverdisconnected', onDrop); d.addEventListener('gattserverdisconnected', onDrop);
   const gatt = await d.gatt.connect();
-  const svc = await gatt.getPrimaryService(SVC);
-  const nt = await svc.getCharacteristic(NT);
-  nt.addEventListener('characteristicvaluechanged', onReply);
-  await nt.startNotifications();          // must be on before writes for this family
-  wr = await svc.getCharacteristic(WR);
+  let svc = null;
+  for (const drv of DRIVERS) { try { svc = await gatt.getPrimaryService(drv.svc); D = drv; break; } catch {} }
+  if (!svc) { gatt.disconnect(); throw new Error('unsupported'); }
+  if (D.nt) {
+    const nt = await svc.getCharacteristic(D.nt);
+    nt.addEventListener('characteristicvaluechanged', onReply);
+    await nt.startNotifications();        // must be on before writes for the Zengge family
+  }
+  wr = D.wr ? await svc.getCharacteristic(D.wr)
+            : (await svc.getCharacteristics()).find(c => c.properties.write || c.properties.writeWithoutResponse);
+  if (!wr) { gatt.disconnect(); throw new Error('unsupported'); }
+  store.set('devId', d.id);
+  console.log('Connected using driver:', D.label);
   setStatus('ok', 'Connected'); $('connectAll').classList.add('hidden');
-  send([0x81, 0x8a, 0x8b, 0x96]);          // ask for state (reply handled in onReply)
-  if (pending) { const p = pending; pending = null; send(p); }
+  if (D.hello) write(D.hello);
+  if (pendingFn) { const f = pendingFn; pendingFn = null; f(); }
 }
 let dropCount = 0;
 function onDrop() {
-  wr = null; setStatus('', 'Reconnecting…');
+  wr = null; stopSoft(); setStatus('', 'Reconnecting…');
   if (dropCount++ < 5) setTimeout(() => dev && attach(dev).then(() => dropCount = 0).catch(() => setStatus('', 'Not connected')), 800);
   else setStatus('', 'Not connected');
 }
@@ -283,31 +344,68 @@ async function connect(userTap, showAll) {
   if (connecting) return; connecting = true;
   try {
     if (!userTap && navigator.bluetooth.getDevices) {
-      const known = (await navigator.bluetooth.getDevices()).find(d => (d.name || '').startsWith('IOTBT'));
+      const list = await navigator.bluetooth.getDevices();
+      const known = list.find(d => d.id === store.get('devId', null)) || list.find(d => ALL_NAMES.some(p => (d.name || '').startsWith(p)));
       if (known) { await attach(known); return; }
     }
     if (!userTap) { setStatus('', 'Not connected'); return; }
     setStatus('busy', 'Pick your lights…');
     const d = await navigator.bluetooth.requestDevice(showAll
-      ? { acceptAllDevices: true, optionalServices: [SVC] }
-      : { filters: [{ namePrefix: 'IOTBT' }, { services: [SVC] }], optionalServices: [SVC] });
+      ? { acceptAllDevices: true, optionalServices: ALL_SVCS }
+      : { filters: [...ALL_NAMES.map(p => ({ namePrefix: p })), ...ALL_SVCS.map(s => ({ services: [s] }))], optionalServices: ALL_SVCS });
     await attach(d);
   } catch (e) {
     setStatus('', 'Not connected');
     $('connectAll').classList.remove('hidden');
     const t = (e && (e.message || e.name)) || String(e);
-    if (!/cancel/i.test(t)) toast("Couldn't connect. Close the Aurelux app and try again.", 4000);
+    if (t === 'unsupported') toast("These lights aren't supported yet.", 4000);
+    else if (!/cancel/i.test(t)) toast("Couldn't connect. Close the lights' own app and try again.", 4000);
   } finally { connecting = false; }
 }
 
-/* ---------- light commands ---------- */
+/* ---------- soft effects for plain-RGB lights ---------- */
+let softIv = null;
+function stopSoft() { if (softIv) { clearInterval(softIv); softIv = null; } }
+function softEffect(fx, cols, speed, bright) {
+  if (!cols.length) return;
+  const rgbOf = (c, k = 1) => hsvToRgb(c.h, c.s, Math.round((c.v || 100) * bright / 100 * k));
+  const step = Math.max(150, Math.round(1600 - speed * 14));   // speed 0–100 → 1.6 s … 0.2 s
+  let i = 0, t = 0;
+  if (fx === 0x16) {
+    // Fade: blend smoothly from one palette colour to the next (or breathe if only one).
+    const list = cols.length > 1 ? cols.map(c => rgbOf(c)) : [rgbOf(cols[0]), rgbOf(cols[0], 0.25)];
+    softIv = setInterval(() => {
+      t += 0.1; if (t >= 1) { t = 0; i = (i + 1) % list.length; }
+      const a = list[i], b = list[(i + 1) % list.length];
+      write(D.rgb(...a.map((x, k) => Math.round(x + (b[k] - x) * t))));
+    }, Math.max(60, step / 8));
+  } else if (fx === 0x09) {
+    // Twinkle: a random palette colour at a random brightness.
+    softIv = setInterval(() => write(D.rgb(...rgbOf(cols[Math.floor(Math.random() * cols.length)], 0.35 + Math.random() * 0.65))), Math.max(120, step / 2));
+  } else {
+    // Chase and everything else: step through the palette.
+    write(D.rgb(...rgbOf(cols[0])));
+    softIv = setInterval(() => { i = (i + 1) % cols.length; write(D.rgb(...rgbOf(cols[i]))); }, step);
+  }
+}
+
+/* ---------- light commands (same calls for every family) ---------- */
 const L = {
-  power: on => send(on ? [0x71, 0x23, 0x0f, 0xa3] : [0x71, 0x24, 0x0f, 0xa4]),
-  solid: (h, s, v) => send([0x3b, 0xa1, h >> 1, s, v, 0, 0, 0, 0, 0, 0, 0, 0]),
-  // E1 21: [e1 21 00 BRIGHT FX DIR OPT1 OPT2 SPEED 00 BG(5) COUNT FG(5 each)]
-  effect: (fx, colors, speed, bright, opt2 = 0x64) =>
-    send([0xe1, 0x21, 0x00, bright, fx, 0x00, 0x01, opt2, speed, 0x00, 0, 0, 0, 0, 0, colors.length, ...colors.flat()]),
-  scene: (hex, speed, bright) => { const b = hex.match(/../g).map(x => parseInt(x, 16)); if (bright) b[3] = bright; if (speed) b[8] = speed; return send(b); }
+  power: on => run(() => { stopSoft(); write(D.power(on)); }),
+  solid: (h, s, v) => run(() => { stopSoft(); write(D.native ? D.solid(h, s, v) : D.rgb(...hsvToRgb(h, s, v))); }),
+  effect: (fx, colors, speed, bright, opt2) => run(() => {
+    stopSoft();
+    if (D.native) write(D.effect(fx, colors, speed, bright, opt2));
+    else softEffect(fx, colors.map(unhsv5), speed, bright);
+  }),
+  scene: (hex, speed, bright) => run(() => {
+    stopSoft();
+    const b = hex.match(/../g).map(x => parseInt(x, 16)); if (bright) b[3] = bright; if (speed) b[8] = speed;
+    if (D.native) { write(b); return; }
+    // Pull the scene's colours out and play them as a soft effect.
+    const cols = []; for (let k = 0; k < b[15]; k++) cols.push(unhsv5(b.slice(16 + k * 5, 21 + k * 5)));
+    softEffect(b[4], cols, b[8], b[3]);
+  })
 };
 const FX = { Steady: null, Twinkle: 0x09, Fade: 0x16, Chase: 0x0b };
 
@@ -628,7 +726,7 @@ let releaseT;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     // Free the lights 30 s after leaving the app (unless a show/music/fire is running).
-    releaseT = setTimeout(() => { if (!stream && dev && dev.gatt.connected) { dropCount = 99; dev.gatt.disconnect(); } }, 30000);
+    releaseT = setTimeout(() => { if (!stream && !softIv && dev && dev.gatt.connected) { dropCount = 99; dev.gatt.disconnect(); } }, 30000);
   } else {
     clearTimeout(releaseT); dropCount = 0;
     if (!wr && dev) attach(dev).catch(() => setStatus('', 'Not connected'));
