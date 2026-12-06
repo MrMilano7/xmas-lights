@@ -157,6 +157,27 @@
     </div>
   </div>
 
+  <div class="card" id="schedCard">
+    <div class="row between">
+      <div class="col" style="gap:2px"><span class="t">Schedule</span><span class="s" id="schedSub">The lights run this on their own, every day</span></div>
+      <button class="toggle" id="schedT" aria-label="Schedule on or off"><span></span></button>
+    </div>
+    <div class="row" style="padding:4px;border-radius:22px;background:rgba(0,0,0,.25);gap:4px">
+      <button class="chip" id="mDusk" style="height:38px;border-radius:19px">At dusk</button>
+      <button class="chip" id="mTime" style="height:38px;border-radius:19px">Set a time</button>
+    </div>
+    <div class="row" style="gap:10px;align-items:flex-end">
+      <label class="slider" style="flex:1">Lights on
+        <span id="duskShow" style="height:44px;border-radius:12px;background:rgba(0,0,0,.25);display:flex;align-items:center;padding:0 12px;font-size:16px;font-weight:600;color:#ffcf7a"></span>
+        <input id="onTime" type="time" value="17:00" class="hidden" style="height:44px;border-radius:12px;border:0;background:rgba(0,0,0,.25);color:var(--text);padding:0 12px;font:600 16px Outfit,system-ui,sans-serif;color-scheme:dark">
+      </label>
+      <label class="slider" style="flex:1">Lights off
+        <input id="offTime" type="time" value="23:00" style="height:44px;border-radius:12px;border:0;background:rgba(0,0,0,.25);color:var(--text);padding:0 12px;font:600 16px Outfit,system-ui,sans-serif;color-scheme:dark">
+      </label>
+    </div>
+    <button class="cta" id="schedSave">Save schedule to the lights</button>
+  </div>
+
   <div class="grid2">
     <button class="pill" style="height:56px;border-radius:18px;background:var(--card)" id="surprise"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>Surprise me</button>
     <button class="pill" style="height:56px;border-radius:18px;background:var(--card)" id="party"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e8b65a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Party mode</button>
@@ -242,15 +263,16 @@ let dev = null, wr = null, seq = 0, busy = false, pending = null, connecting = f
 function setStatus(kind, text) { $('dot').className = 'dot ' + (kind || ''); $('statusText').textContent = text; $('banner').classList.toggle('on', kind !== 'ok' && kind !== 'busy'); }
 function frame(payload) { seq = (seq + 1) & 0xff; const n = payload.length; return new Uint8Array([0, seq, 0x80, 0, 0, n, n + 1, 0x0b, ...payload]); }
 // Latest-wins queue: fast streams (music, fire) never pile up.
-async function send(payload) {
-  // Not connected: any tap on a control connects first, then runs that command.
-  if (!wr) { pending = payload; if (!connecting) connect(true); return false; }
-  if (busy) { pending = payload; return true; }
+const must = [];   // commands that may not be dropped (clock, schedule)
+async function send(payload, keep) {
+  if (!wr) { if (keep) must.push(payload); else pending = payload; if (!connecting) connect(true); return false; }
+  if (busy) { if (keep) must.push(payload); else pending = payload; return true; }
   busy = true;
   try { const f = frame(payload); wr.writeValueWithoutResponse ? await wr.writeValueWithoutResponse(f) : await wr.writeValue(f); }
   catch (e) { console.log('send failed', e); }
   busy = false;
-  if (pending) { const p = pending; pending = null; send(p); }
+  if (must.length) send(must.shift(), true);
+  else if (pending) { const p = pending; pending = null; send(p); }
   return true;
 }
 async function attach(d) {
@@ -266,6 +288,7 @@ async function attach(d) {
   setStatus('ok', 'Connected'); $('connectAll').classList.add('hidden');
   send([0x81, 0x8a, 0x8b, 0x96]);          // ask for state (reply handled in onReply)
   if (pending) { const p = pending; pending = null; send(p); }
+  setTimeout(() => { try { afterConnect(); } catch (e) {} }, 600);
 }
 let dropCount = 0;
 function onDrop() {
@@ -614,6 +637,74 @@ setInterval(() => {
     next();
   }
 }, 20000);
+
+
+/* ---------- schedule: legacy Magic Home timers, stored on the lights ---------- */
+function sunsetMinutes(date, lat, lng) {
+  const r = Math.PI / 180, d = x => Math.sin(x * r), c = x => Math.cos(x * r);
+  const start = new Date(date.getFullYear(), 0, 0), n = Math.floor((date - start) / 864e5);
+  const lh = lng / 15, t = n + (18 - lh) / 24, M = 0.9856 * t - 3.289;
+  let L = (M + 1.916 * d(M) + 0.020 * d(2 * M) + 282.634 + 360) % 360;
+  let RA = (Math.atan(0.91764 * Math.tan(L * r)) / r + 360) % 360;
+  RA = (RA + Math.floor(L / 90) * 90 - Math.floor(RA / 90) * 90) / 15;
+  const sinDec = 0.39782 * d(L), cosDec = Math.cos(Math.asin(sinDec));
+  const cosH = (c(90.833) - sinDec * d(lat)) / (cosDec * c(lat));
+  const H = Math.acos(cosH) / r / 15;
+  const T = H + RA - 0.06571 * t - 6.622;
+  const UT = ((T - lh) % 24 + 24) % 24;
+  return Math.round(((UT * 60 - date.getTimezoneOffset()) % 1440 + 1440) % 1440);
+}
+
+const ck = a => [...a, a.reduce((s, x) => s + x, 0) & 0xff];
+const HOME = { lat: 42.96, lng: -85.67 };   // Grand Rapids, used if the phone won't share location
+let here = store.get('loc', HOME);
+const SC = Object.assign({ enabled: false, mode: 'dusk', on: '17:00', off: '23:00', owner: false }, store.get('sched', {}));
+const fmt = m => { const h = Math.floor(m / 60), mm = m % 60; return ((h + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+const duskTonight = () => sunsetMinutes(new Date(), here.lat, here.lng);
+function renderSched() {
+  $('schedT').classList.toggle('on', SC.enabled);
+  $('mDusk').classList.toggle('sel', SC.mode === 'dusk'); $('mTime').classList.toggle('sel', SC.mode === 'time');
+  $('duskShow').classList.toggle('hidden', SC.mode !== 'dusk'); $('onTime').classList.toggle('hidden', SC.mode === 'dusk');
+  $('duskShow').textContent = 'Dusk · ' + fmt(duskTonight());
+  $('onTime').value = SC.on; $('offTime').value = SC.off;
+  $('schedSub').textContent = SC.enabled ? 'On · ' + (SC.mode === 'dusk' ? 'dusk' : fmt(+SC.on.slice(0, 2) * 60 + +SC.on.slice(3))) + ' to ' + fmt(+SC.off.slice(0, 2) * 60 + +SC.off.slice(3)) + ', every day' : 'The lights run this on their own, every day';
+}
+function syncClock() {
+  const d = new Date(), wd = d.getDay() === 0 ? 7 : d.getDay();
+  return send(ck([0x10, 0x14, d.getFullYear() - 2000, d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), wd, 0x00, 0x0f]), true);
+}
+function timerBytes(t) {
+  if (!t) return [0x0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  return [0xf0, 0, 0, 0, t.h, t.m, 0, 0xfe, 0x00, 0, 0, 0, 0, t.on ? 0xf0 : 0x0f];   // 0xFE = every day
+}
+async function writeSchedule() {
+  await syncClock();
+  await new Promise(r => setTimeout(r, 250));
+  let list = [];
+  if (SC.enabled) {
+    const onM = SC.mode === 'dusk' ? duskTonight() : +SC.on.slice(0, 2) * 60 + +SC.on.slice(3);
+    const offM = +SC.off.slice(0, 2) * 60 + +SC.off.slice(3);
+    list = [{ h: Math.floor(onM / 60), m: onM % 60, on: true }, { h: Math.floor(offM / 60), m: offM % 60, on: false }];
+  }
+  const slots = [0, 1, 2, 3, 4, 5].map(i => timerBytes(list[i]));
+  return send(ck([0x21, ...slots.flat(), 0x00, 0xf0]), true);
+}
+function saveSched(msg) {
+  SC.owner = true; store.set('sched', SC); renderSched();
+  if (!wr) { toast('Connect to the lights to save the schedule'); connect(true); return; }
+  writeSchedule().then(() => toast(msg || 'Schedule saved to the lights'));
+}
+$('schedT').onclick = () => { SC.enabled = !SC.enabled; saveSched(SC.enabled ? 'Schedule on' : 'Schedule off'); };
+$('mDusk').onclick = () => { SC.mode = 'dusk'; renderSched(); };
+$('mTime').onclick = () => { SC.mode = 'time'; renderSched(); };
+$('onTime').onchange = e => { SC.on = e.target.value || '17:00'; renderSched(); };
+$('offTime').onchange = e => { SC.off = e.target.value || '23:00'; renderSched(); };
+$('schedSave').onclick = () => { SC.enabled = true; saveSched(); };
+// Use the phone's location for dusk when it's allowed; otherwise Grand Rapids.
+try { navigator.geolocation && navigator.geolocation.getCurrentPosition(p => { here = { lat: p.coords.latitude, lng: p.coords.longitude }; store.set('loc', here); renderSched(); }, () => {}, { maximumAge: 864e5, timeout: 8000 }); } catch {}
+// Every time this phone connects: fix the lights' clock (power cuts reset it) and, in dusk mode, move the on-time to today's sunset.
+function afterConnect() { if (SC.owner && SC.enabled) writeSchedule(); else syncClock(); }
+renderSched();
 
 /* ---------- start ---------- */
 renderAll(); renderMk(); renderScenes(); renderSongs(); renderSleeps();
