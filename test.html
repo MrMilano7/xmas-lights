@@ -73,6 +73,7 @@
     <button id="tTime" class="wide" style="margin-top:8px">1c. Read the lights' clock (safe)</button>
     <button id="tClock" class="wide" style="margin-top:8px">2. Set the lights' clock to now</button>
     <button id="tTest" class="wide" style="margin-top:8px;background:#b8862c">3. Test: lights OFF in 2 minutes</button>
+    <button id="tNew" class="wide" style="margin-top:8px;background:#b8862c">4. New-style test: OFF in 2 minutes (keeps your 5:30 / 11:00 timers)</button>
     <button id="tClear" class="wide" style="margin-top:8px">Clear all timers</button>
   </div>
 
@@ -148,7 +149,10 @@ document.getElementById('connect').onclick = async () => {
     const gatt = await dev.gatt.connect();
     const svc = await gatt.getPrimaryService(SVC);
     const nt = await svc.getCharacteristic(NT);
-    nt.addEventListener('characteristicvaluechanged', ev => log('REPLY ' + hex(new Uint8Array(ev.target.value.buffer))));
+    nt.addEventListener('characteristicvaluechanged', ev => {
+      const b = new Uint8Array(ev.target.value.buffer); log('REPLY ' + hex(b));
+      if (b[8] === 0xe0 && b[9] === 0x06) { lastSlots = parseSlots(b.slice(8)); log('Timers read: ' + lastSlots.length + ' slots'); }
+    });
     await nt.startNotifications();   // must be on before writes for this family
     wr = await svc.getCharacteristic(WR);
     statusEl.textContent = 'Connected to ' + dev.name + '. Try the buttons.';
@@ -217,6 +221,31 @@ document.getElementById('tTest').onclick = () => {
   setTimers([{ h: d.getHours(), m: d.getMinutes(), days: 0xfe, on: false }]);
 };
 document.getElementById('tClear').onclick = () => { log('Clearing timers'); setTimers([]); };
+
+
+// ---- New-style timers (decoded from this light's E0 06 reply):
+// reply: E0 06, then 6 slots: [n] [F0 on | 00 off] [hour] [min] [sec] [days, FE = every day] [len] [command, len bytes]
+// slot 1 on this light: 01 F0 11 1E 00 FE 0E + "E0 01 00 23 ..." (power on 17:30); slot 2: 23:00 + "E0 01 00 24 ..." (power off).
+// Write is assumed to be E0 05 + the same slot block (the app's set/inquire pairs are E0 07/08, E0 09/0A, so E0 05/06).
+let lastSlots = null;
+const pwrCmd = on => [0xe0, 0x01, 0x00, on ? 0x23 : 0x24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+function parseSlots(p) {                 // p = payload starting at E0 06
+  const slots = []; let i = 2;
+  while (i < p.length && slots.length < 6) {
+    const n = p[i], len = p[i + 6];
+    slots.push(Array.from(p.slice(i, i + 7 + len))); i += 7 + len;
+  }
+  return slots;
+}
+const _oldLog = log;
+document.getElementById('tNew').onclick = () => {
+  if (!lastSlots) { log('Tap 1b first so I have your current timers'); return; }
+  const d = new Date(Date.now() + 2 * 60000);
+  const slots = lastSlots.map(s => s.slice());
+  slots[2] = [3, 0xf0, d.getHours(), d.getMinutes(), 0, 0xfe, 14, ...pwrCmd(false)];
+  log('Writing slot 3: OFF at ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') + '. Turn lights ON now, then tap 1b to check.');
+  send([0xe0, 0x05, ...slots.flat()], 0x0a);
+};
 
 if (!navigator.bluetooth) statusEl.textContent = "This browser can't use Bluetooth. Open this page in Bluefy.";
 </script>
