@@ -157,7 +157,7 @@
     </div>
   </div>
 
-  <div class="card" id="schedCard">
+  <div class="card hidden" id="schedCard">
     <div class="row between">
       <div class="col" style="gap:2px"><span class="t">Schedule</span><span class="s" id="schedSub">The lights run this on their own, every day</span></div>
       <button class="toggle" id="schedT" aria-label="Schedule on or off"><span></span></button>
@@ -703,7 +703,7 @@ $('schedSave').onclick = () => { SC.enabled = true; saveSched(); };
 // Use the phone's location for dusk when it's allowed; otherwise Grand Rapids.
 try { navigator.geolocation && navigator.geolocation.getCurrentPosition(p => { here = { lat: p.coords.latitude, lng: p.coords.longitude }; store.set('loc', here); renderSched(); }, () => {}, { maximumAge: 864e5, timeout: 8000 }); } catch {}
 // Every time this phone connects: fix the lights' clock (power cuts reset it) and, in dusk mode, move the on-time to today's sunset.
-function afterConnect() { if (SC.owner && SC.enabled) writeSchedule(); else syncClock(); }
+function afterConnect() { /* schedule paused until the timer format is confirmed */ }
 renderSched();
 
 /* ---------- start ---------- */
