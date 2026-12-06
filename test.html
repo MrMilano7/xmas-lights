@@ -68,7 +68,9 @@
 
   <div class="card">
     <label>Timer test (Magic Home timer commands)</label>
-    <button id="tRead" class="wide" style="margin-top:8px">1. Read timers (safe)</button>
+    <button id="tRead" class="wide" style="margin-top:8px">1a. Read timers, old style (safe)</button>
+    <button id="tRead2" class="wide" style="margin-top:8px">1b. Read timers, new style (safe)</button>
+    <button id="tTime" class="wide" style="margin-top:8px">1c. Read the lights' clock (safe)</button>
     <button id="tClock" class="wide" style="margin-top:8px">2. Set the lights' clock to now</button>
     <button id="tTest" class="wide" style="margin-top:8px;background:#b8862c">3. Test: lights OFF in 2 minutes</button>
     <button id="tClear" class="wide" style="margin-top:8px">Clear all timers</button>
@@ -200,11 +202,14 @@ function setTimers(list) {         // up to 6 timers
   const slots = [0, 1, 2, 3, 4, 5].map(i => timerBytes(list[i]));
   send(ck([0x21, ...slots.flat(), 0x00, 0xf0]), 0x0b);
 }
-document.getElementById('tRead').onclick = () => { log('Reading timers…'); send(ck([0x22, 0x2a, 0x2b, 0x0f]), 0x0a); };
+// Command forms from the vendor app's own command table (wifi_dp_cmd.json in lednetwf_ble).
+document.getElementById('tRead').onclick = () => { log('Reading timers (old)…'); send(ck([0x22, 0x2a, 0x2b]), 0x0a); };
+document.getElementById('tRead2').onclick = () => { log('Reading timers (new)…'); send([0xe0, 0x06], 0x0a); };
+document.getElementById('tTime').onclick = () => { log('Reading clock…'); send(ck([0x11, 0x1a, 0x1b]), 0x0a); };
 document.getElementById('tClock').onclick = () => {
   const d = new Date(), wd = d.getDay() === 0 ? 7 : d.getDay();
   log('Setting clock to ' + d.toLocaleTimeString());
-  send(ck([0x10, 0x14, d.getFullYear() - 2000, d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), wd, 0x00, 0x0f]), 0x0b);
+  send(ck([0x10, 0x14, d.getFullYear() - 2000, d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), wd, 0x00]), 0x0a);
 };
 document.getElementById('tTest').onclick = () => {
   const d = new Date(Date.now() + 2 * 60000);
