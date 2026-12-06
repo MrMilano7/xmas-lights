@@ -67,6 +67,14 @@
   </div>
 
   <div class="card">
+    <label>Timer test (Magic Home timer commands)</label>
+    <button id="tRead" class="wide" style="margin-top:8px">1. Read timers (safe)</button>
+    <button id="tClock" class="wide" style="margin-top:8px">2. Set the lights' clock to now</button>
+    <button id="tTest" class="wide" style="margin-top:8px;background:#b8862c">3. Test: lights OFF in 2 minutes</button>
+    <button id="tClear" class="wide" style="margin-top:8px">Clear all timers</button>
+  </div>
+
+  <div class="card">
     <label>Raw command (hex, inner bytes; for Claude's experiments)</label>
     <input id="raw" type="text" placeholder="e.g. 71 23 0f a3">
     <div class="grid">
@@ -180,6 +188,30 @@ document.querySelectorAll('[data-amber]').forEach(b => b.onclick = () => {
   log("Amber's Glow, speed " + b.dataset.amber);
   send(pkt, 0x0b);
 });
+
+
+// ---- Timers: legacy Magic Home format (as in the open-source flux_led library), checksum appended.
+const ck = a => [...a, a.reduce((s, x) => s + x, 0) & 0xff];
+function timerBytes(t) {           // 14 bytes per timer
+  if (!t) return [0x0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];   // inactive slot
+  return [0xf0, 0, 0, 0, t.h, t.m, 0, t.days, 0x00, 0, 0, 0, 0, t.on ? 0xf0 : 0x0f];
+}
+function setTimers(list) {         // up to 6 timers
+  const slots = [0, 1, 2, 3, 4, 5].map(i => timerBytes(list[i]));
+  send(ck([0x21, ...slots.flat(), 0x00, 0xf0]), 0x0b);
+}
+document.getElementById('tRead').onclick = () => { log('Reading timers…'); send(ck([0x22, 0x2a, 0x2b, 0x0f]), 0x0a); };
+document.getElementById('tClock').onclick = () => {
+  const d = new Date(), wd = d.getDay() === 0 ? 7 : d.getDay();
+  log('Setting clock to ' + d.toLocaleTimeString());
+  send(ck([0x10, 0x14, d.getFullYear() - 2000, d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), wd, 0x00, 0x0f]), 0x0b);
+};
+document.getElementById('tTest').onclick = () => {
+  const d = new Date(Date.now() + 2 * 60000);
+  log('Timer: OFF at ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') + ' every day. Turn the lights ON now and wait.');
+  setTimers([{ h: d.getHours(), m: d.getMinutes(), days: 0xfe, on: false }]);
+};
+document.getElementById('tClear').onclick = () => { log('Clearing timers'); setTimers([]); };
 
 if (!navigator.bluetooth) statusEl.textContent = "This browser can't use Bluetooth. Open this page in Bluefy.";
 </script>
