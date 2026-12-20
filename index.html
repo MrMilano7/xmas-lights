@@ -261,17 +261,17 @@ const cssOf = (h, s) => `hsl(${h} ${Math.round(s * .9)}% ${Math.round(92 - s * .
 /* ---------- Bluetooth ---------- */
 let dev = null, wr = null, seq = 0, busy = false, pending = null, connecting = false;
 function setStatus(kind, text) { $('dot').className = 'dot ' + (kind || ''); $('statusText').textContent = text; $('banner').classList.toggle('on', kind !== 'ok' && kind !== 'busy'); }
-function frame(payload) { seq = (seq + 1) & 0xff; const n = payload.length; return new Uint8Array([0, seq, 0x80, 0, 0, n, n + 1, 0x0b, ...payload]); }
+function frame(payload, kind = 0x0b) { seq = (seq + 1) & 0xff; const n = payload.length; return new Uint8Array([0, seq, 0x80, 0, 0, n, n + 1, kind, ...payload]); }
 // Latest-wins queue: fast streams (music, fire) never pile up.
 const must = [];   // commands that may not be dropped (clock, schedule)
-async function send(payload, keep) {
-  if (!wr) { if (keep) must.push(payload); else pending = payload; if (!connecting) connect(true); return false; }
-  if (busy) { if (keep) must.push(payload); else pending = payload; return true; }
+async function send(payload, keep, kind) {
+  if (!wr) { if (keep) must.push([payload, kind]); else pending = payload; if (!connecting) connect(true); return false; }
+  if (busy) { if (keep) must.push([payload, kind]); else pending = payload; return true; }
   busy = true;
-  try { const f = frame(payload); wr.writeValueWithoutResponse ? await wr.writeValueWithoutResponse(f) : await wr.writeValue(f); }
+  try { const f = frame(payload, kind); wr.writeValueWithoutResponse ? await wr.writeValueWithoutResponse(f) : await wr.writeValue(f); }
   catch (e) { console.log('send failed', e); }
   busy = false;
-  if (must.length) send(must.shift(), true);
+  if (must.length) { const [p, k] = must.shift(); send(p, true, k); }
   else if (pending) { const p = pending; pending = null; send(p); }
   return true;
 }
@@ -670,8 +670,9 @@ function renderSched() {
   $('schedSub').textContent = SC.enabled ? 'On · ' + (SC.mode === 'dusk' ? 'dusk' : fmt(+SC.on.slice(0, 2) * 60 + +SC.on.slice(3))) + ' to ' + fmt(+SC.off.slice(0, 2) * 60 + +SC.off.slice(3)) + ', every day' : 'The lights run this on their own, every day';
 }
 function syncClock() {
+  // Confirmed on these lights (Dec 20): 10 14 yy mm dd hh mi ss weekday(Mon=1..Sun=7) 00 + checksum, message type 0x0A.
   const d = new Date(), wd = d.getDay() === 0 ? 7 : d.getDay();
-  return send(ck([0x10, 0x14, d.getFullYear() - 2000, d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), wd, 0x00, 0x0f]), true);
+  return send(ck([0x10, 0x14, d.getFullYear() - 2000, d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), wd, 0x00]), true, 0x0a);
 }
 function timerBytes(t) {
   if (!t) return [0x0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -703,7 +704,7 @@ $('schedSave').onclick = () => { SC.enabled = true; saveSched(); };
 // Use the phone's location for dusk when it's allowed; otherwise Grand Rapids.
 try { navigator.geolocation && navigator.geolocation.getCurrentPosition(p => { here = { lat: p.coords.latitude, lng: p.coords.longitude }; store.set('loc', here); renderSched(); }, () => {}, { maximumAge: 864e5, timeout: 8000 }); } catch {}
 // Every time this phone connects: fix the lights' clock (power cuts reset it) and, in dusk mode, move the on-time to today's sunset.
-function afterConnect() { /* schedule paused until the timer format is confirmed */ }
+function afterConnect() { syncClock(); /* timers are set in Aurelux for now; our save command is still unconfirmed */ }
 renderSched();
 
 /* ---------- start ---------- */
