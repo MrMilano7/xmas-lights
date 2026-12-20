@@ -286,7 +286,7 @@ async function attach(d) {
   await nt.startNotifications();          // must be on before writes for this family
   wr = await svc.getCharacteristic(WR);
   setStatus('ok', 'Connected'); $('connectAll').classList.add('hidden');
-  send([0x81, 0x8a, 0x8b, 0x96]);          // ask for state (reply handled in onReply)
+  send([0x81, 0x8a, 0x8b, 0x96], true, 0x0a);   // ask for state (reply handled in onReply)
   if (pending) { const p = pending; pending = null; send(p); }
   setTimeout(() => { try { afterConnect(); } catch (e) {} }, 600);
 }
@@ -299,7 +299,7 @@ function onDrop() {
 function onReply(ev) {
   const b = new Uint8Array(ev.target.value.buffer);
   const i = b.indexOf(0xea);
-  if (i >= 0 && b[i + 1] === 0x81 && b.length > i + 8) { S.on = b[i + 6] === 0x23; renderPower(); }
+  if (i >= 0 && b[i + 1] === 0x81 && b.length > i + 8) { S.on = b[i + 6] === 0x23; S.known = true; renderPower(); }
 }
 async function connect(userTap, showAll) {
   if (!navigator.bluetooth) { if (userTap) toast("Open this page in Bluefy to control the lights", 4000); return; }
@@ -325,18 +325,21 @@ async function connect(userTap, showAll) {
 
 /* ---------- light commands ---------- */
 const L = {
-  power: on => send(on ? [0x71, 0x23, 0x0f, 0xa3] : [0x71, 0x24, 0x0f, 0xa4]),
+  power: on => { send(on ? [0x71, 0x23, 0x0f, 0xa3] : [0x71, 0x24, 0x0f, 0xa4], true);
+                 return send([0xe0, 0x01, 0x00, on ? 0x23 : 0x24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], true, 0x0a); },
   solid: (h, s, v) => send([0x3b, 0xa1, h >> 1, s, v, 0, 0, 0, 0, 0, 0, 0, 0]),
   // E1 21: [e1 21 00 BRIGHT FX DIR OPT1 OPT2 SPEED 00 BG(5) COUNT FG(5 each)]
   effect: (fx, colors, speed, bright, opt2 = 0x64) =>
     send([0xe1, 0x21, 0x00, bright, fx, 0x00, 0x01, opt2, speed, 0x00, 0, 0, 0, 0, 0, colors.length, ...colors.flat()]),
   scene: (hex, speed, bright) => { const b = hex.match(/../g).map(x => parseInt(x, 16)); if (bright) b[3] = bright; if (speed) b[8] = speed; return send(b); }
 };
+// Colour and scene commands don't switch the lights on by themselves.
+function wake() { if (!S.on || !S.known) { L.power(true); S.on = true; S.known = true; renderPower(); } }
 const FX = { Steady: null, Twinkle: 0x09, Fade: 0x16, Chase: 0x0b };
 
 /* ---------- app state ---------- */
 const S = {
-  on: true,
+  on: false, known: false,
   color: store.get('color', { h: 35, s: 55 }),
   bright: store.get('bright', 80),
   speed: store.get('speed', 25),
@@ -355,7 +358,8 @@ const BUILTIN_FAVS = [
 const allFavs = () => [...BUILTIN_FAVS, ...S.custom];
 
 function applyCurrent() {
-  if (!S.on) return;
+  if (!S.on && S.known) return;
+  wake();
   const { h, s } = S.color;
   if (S.effect === 'Steady') L.solid(h, s, S.bright);
   else {
@@ -365,8 +369,8 @@ function applyCurrent() {
   }
 }
 function applyFav(f) {
-  stopStreams();
-  S.fav = f.name; S.on = true;
+  stopStreams(); wake();
+  S.fav = f.name;
   if (f.scene) { const sc = SCENES.find(x => x[0] === f.scene); if (sc) L.scene(sc[1], null, S.bright); }
   else if (f.effect === 'Steady' || f.palette.length === 1 && !f.effect) { S.color = { h: f.palette[0][0], s: f.palette[0][1] }; S.effect = 'Steady'; L.solid(S.color.h, S.color.s, S.bright); }
   else {
@@ -401,7 +405,7 @@ function renderSwatches() {
   COLORS.forEach(c => {
     const b = document.createElement('button'); b.className = 'sw' + (S.color.h === c.h && S.color.s === c.s ? ' sel' : '');
     b.style.background = c.hex; b.setAttribute('aria-label', c.label);
-    b.onclick = () => { stopStreams(); S.color = { h: c.h, s: c.s }; S.fav = null; S.on = true; applyCurrent(); save(); renderAll(); };
+    b.onclick = () => { stopStreams(); wake(); S.color = { h: c.h, s: c.s }; S.fav = null; applyCurrent(); save(); renderAll(); };
     $('swatches').appendChild(b);
   });
 }
@@ -409,7 +413,7 @@ function renderEffects() {
   $('effects').innerHTML = '';
   Object.keys(FX).forEach(name => {
     const b = document.createElement('button'); b.className = 'chip' + (S.effect === name ? ' sel' : ''); b.textContent = name;
-    b.onclick = () => { stopStreams(); S.effect = name; S.fav = null; S.on = true; applyCurrent(); save(); renderAll(); };
+    b.onclick = () => { stopStreams(); wake(); S.effect = name; S.fav = null; applyCurrent(); save(); renderAll(); };
     $('effects').appendChild(b);
   });
 }
@@ -423,7 +427,7 @@ function renderSleeps() {
 }
 function renderAll() { renderPower(); renderFavs(); renderSwatches(); renderEffects(); renderSliders(); }
 
-$('power').onclick = () => { stopStreams(); S.on = !S.on; L.power(S.on); renderPower(); };
+$('power').onclick = () => { stopStreams(); S.on = S.known ? !S.on : true; S.known = true; L.power(S.on); renderPower(); };
 $('connectBtn').onclick = () => connect(true);
 $('connectAll').onclick = () => connect(true, true);
 let sliderT;
@@ -484,18 +488,18 @@ function renderScenes() {
   $('scenes').innerHTML = '';
   SCENES.forEach(([name, hex]) => {
     const b = document.createElement('button'); b.className = 'scene' + (sceneSel === name ? ' sel' : ''); b.textContent = name;
-    b.onclick = () => { stopStreams(); sceneSel = name; S.fav = null; S.on = true; L.scene(hex, null, S.bright); renderScenes(); renderFavs(); };
+    b.onclick = () => { stopStreams(); wake(); sceneSel = name; S.fav = null; L.scene(hex, null, S.bright); renderScenes(); renderFavs(); };
     $('scenes').appendChild(b);
   });
 }
 $('surprise').onclick = () => {
-  stopStreams(); S.on = true;
+  stopStreams(); wake();
   if (Math.random() < .5) { const [name, hex] = SCENES[Math.floor(Math.random() * SCENES.length)]; sceneSel = name; L.scene(hex, null, S.bright); toast('Surprise: ' + name); }
   else { const pick = [...COLORS].sort(() => Math.random() - .5).slice(0, 3); const fx = ['Twinkle', 'Fade', 'Chase'][Math.floor(Math.random() * 3)];
     L.effect(FX[fx], pick.map(c => hsv5(c.h, c.s)), 30 + Math.floor(Math.random() * 50), S.bright); toast('Surprise: ' + pick.map(c => c.label).join(', ') + ' · ' + fx); }
   renderScenes();
 };
-$('party').onclick = () => { stopStreams(); S.on = true; const sc = SCENES.find(x => x[0] === 'Fantasy Fireworks'); L.scene(sc[1], 100, 100); toast('Party mode!'); };
+$('party').onclick = () => { stopStreams(); wake(); const sc = SCENES.find(x => x[0] === 'Fantasy Fireworks'); L.scene(sc[1], 100, 100); toast('Party mode!'); };
 
 /* ---------- streams (music, fire, show): one at a time ---------- */
 let stream = null;
@@ -528,7 +532,7 @@ $('musicT').onclick = async () => {
 /* fireplace: warm random flicker */
 $('tFire').onclick = () => {
   if (stream && stream.kind === 'fire') { stopStreams(); applyCurrent(); return; }
-  stopStreams(); S.on = true;
+  stopStreams(); wake();
   let v = 70;
   const iv = setInterval(() => { v = Math.max(30, Math.min(95, v + (Math.random() - .5) * 30)); L.solid(18 + Math.floor(Math.random() * 16), 100, Math.round(v)); }, 110);
   stream = { kind: 'fire', stop: () => clearInterval(iv) };
@@ -554,7 +558,7 @@ $('tShake').onclick = async () => {
 
 /* elf button: hold to build, release to burst */
 let elfIv = null, elfV = 10, elfH = 0;
-function elfStart(ev) { ev.preventDefault(); stopStreams(); S.on = true; elfV = 10; elfH = 0; $('tElf').classList.add('sel');
+function elfStart(ev) { ev.preventDefault(); stopStreams(); wake(); elfV = 10; elfH = 0; $('tElf').classList.add('sel');
   elfIv = setInterval(() => { elfV = Math.min(100, elfV + 4); elfH = (elfH + 25) % 360; L.solid(elfH, 100, elfV); }, 90); }
 function elfEnd() { if (!elfIv) return; clearInterval(elfIv); elfIv = null; $('tElf').classList.remove('sel');
   const sc = SCENES.find(x => x[0] === 'Fantasy Fireworks'); L.scene(sc[1], 100, 100); setTimeout(applyCurrent, 4500); }
@@ -579,7 +583,7 @@ $('camGrab').onclick = () => {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), df = mx - mn; let h = 0;
   if (df) h = mx === r ? ((g - b) / df) % 6 : mx === g ? (b - r) / df + 2 : (r - g) / df + 4;
   h = Math.round((h * 60 + 360) % 360); const s = Math.round(mx ? Math.min(100, (df / mx) * 120) : 0);
-  stopStreams(); S.color = { h, s }; S.effect = 'Steady'; S.fav = null; S.on = true; applyCurrent(); save(); renderAll();
+  stopStreams(); wake(); S.color = { h, s }; S.effect = 'Steady'; S.fav = null; applyCurrent(); save(); renderAll();
   toast('Matched!'); camClose();
 };
 
